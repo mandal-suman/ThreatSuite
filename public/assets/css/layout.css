@@ -1,0 +1,318 @@
+/* ThreatSuite Persistent Application Shell (240px/48px Sidebar + 48px Topbar) */
+
+.ts-shell {
+    display: flex;
+    min-height: 100vh;
+    background-color: var(--ts-bg);
+}
+
+.ts-sidebar {
+    width: var(--ts-sidebar-width);
+    flex-shrink: 0;
+    background-color: var(--ts-sidebar-bg);
+    border-right: 1px solid var(--ts-border);
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    align-self: flex-start;
+    overflow: hidden;
+    transition: width var(--ts-transition), background-color var(--ts-transition), border-color var(--ts-transition);
+    z-index: 1020;
+}
+
+.ts-shell.is-collapsed .ts-sidebar {
+    width: var(--ts-sidebar-collapsed);
+}
+
+.ts-shell.is-collapsed .ts-nav-label,
+.ts-shell.is-collapsed .ts-brand-text,
+.ts-shell.is-collapsed .ts-nav-section-title,
+.ts-shell.is-collapsed .ts-org-switcher-box,
+.ts-shell.is-collapsed .ts-user-meta {
+    display: none;
+}
+
+.ts-shell.is-collapsed .ts-brand {
+    justify-content: center;
+    padding: 0;
+}
+
+.ts-shell.is-collapsed .ts-nav-link {
+    justify-content: center;
+    padding: 8px 0;
+}
+
+.ts-shell.is-collapsed .ts-nav-link.active {
+    border-left: none;
+    box-shadow: inset 3px 0 0 var(--ts-primary);
+    padding-left: 0;
+}
+
+.ts-brand {
+    height: var(--ts-topbar-height);
+    flex-shrink: 0;
+    padding: 0 var(--ts-space-3);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--ts-border);
+    color: var(--ts-heading);
+    text-decoration: none;
+    font-size: 15px;
+}
+
+.ts-brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--ts-radius);
+    background-color: var(--ts-brand-blue);
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.ts-brand-mark-lg {
+    width: 44px;
+    height: 44px;
+    font-size: 20px;
+}
+
+.ts-brand-icon-img {
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+    flex-shrink: 0;
+    display: block;
+}
+
+.ts-brand-wordmark-img {
+    height: 15px;
+    width: auto;
+    max-width: 148px;
+    object-fit: contain;
+    display: block;
+}
+
+.ts-auth-logo-img {
+    height: 22px;
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+    display: block;
+}
+
+[data-theme="dark"] .ts-logo-light {
+    display: none;
+}
+
+[data-theme="light"] .ts-logo-dark {
+    display: none;
+}
+
+.ts-org-switcher-box {
+    flex-shrink: 0;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ts-border);
+    background-color: var(--ts-surface-alt);
+}
+
+.ts-nav-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px;
+}
+
+.ts-nav-section-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ts-sidebar-muted);
+    padding: 12px 10px 4px;
+}
+
+.ts-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: var(--ts-radius);
+    color: var(--ts-sidebar-text);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 1px;
+    transition: background-color var(--ts-transition), color var(--ts-transition);
+}
+
+.ts-nav-link svg {
+    color: var(--ts-sidebar-muted);
+    flex-shrink: 0;
+}
+
+.ts-nav-link:hover {
+    background-color: var(--ts-sidebar-hover);
+    color: var(--ts-heading);
+}
+
+.ts-nav-link:hover svg {
+    color: var(--ts-heading);
+}
+
+.ts-nav-link.active {
+    background-color: var(--ts-sidebar-active-bg);
+    color: var(--ts-sidebar-active-text);
+    font-weight: 600;
+    border-left: 3px solid var(--ts-primary);
+    padding-left: 7px;
+}
+
+.ts-nav-link.active svg {
+    color: var(--ts-sidebar-active-text);
+}
+
+.ts-sidebar-footer {
+    flex-shrink: 0;
+    border-top: 1px solid var(--ts-border);
+    padding: 8px;
+    background-color: var(--ts-sidebar-bg);
+}
+
+/* Main Column & 48px Topbar */
+.ts-main-col {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.ts-topbar {
+    height: var(--ts-topbar-height);
+    background-color: var(--ts-topbar-bg);
+    border-bottom: 1px solid var(--ts-border);
+    padding: 0 var(--ts-space-4);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ts-space-3);
+    position: sticky;
+    top: 0;
+    z-index: 1010;
+    transition: background-color var(--ts-transition), border-color var(--ts-transition);
+}
+
+.ts-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--ts-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ts-breadcrumb a {
+    color: var(--ts-text-muted);
+    text-decoration: none;
+}
+
+.ts-breadcrumb a:hover {
+    color: var(--ts-primary);
+    text-decoration: underline;
+}
+
+.ts-breadcrumb-current {
+    color: var(--ts-heading);
+    font-weight: 600;
+}
+
+.ts-topbar-search {
+    position: relative;
+    width: 240px;
+}
+
+.ts-topbar-search-input {
+    height: 30px;
+    padding-left: 30px !important;
+    font-size: 12.5px !important;
+}
+
+.ts-topbar-search-icon {
+    position: absolute;
+    left: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--ts-text-muted);
+    pointer-events: none;
+}
+
+.ts-content {
+    padding: var(--ts-space-5) var(--ts-space-6);
+    flex: 1;
+}
+
+.ts-page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--ts-space-4);
+    margin-bottom: var(--ts-space-5);
+    padding-bottom: var(--ts-space-4);
+    border-bottom: 1px solid var(--ts-border);
+}
+
+.ts-page-title {
+    font-size: var(--ts-fs-lg);
+    font-weight: 600;
+    margin: 0;
+    color: var(--ts-heading);
+}
+
+.ts-page-subtitle {
+    font-size: 13px;
+    color: var(--ts-text-muted);
+    margin: 3px 0 0;
+}
+
+/* Auth Shell */
+.ts-auth-shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: var(--ts-space-6);
+    background-color: var(--ts-bg);
+}
+
+.ts-auth-topbar {
+    position: fixed;
+    top: 16px;
+    right: 20px;
+}
+
+.ts-auth-panel {
+    width: 100%;
+    max-width: 430px;
+    background-color: var(--ts-surface);
+    border: 1px solid var(--ts-border);
+    border-radius: var(--ts-radius);
+    padding: var(--ts-space-6);
+    box-shadow: var(--ts-shadow-sm);
+}
+
+.ts-auth-panel.is-wide {
+    max-width: 680px;
+}
+
+.ts-error-panel {
+    max-width: 560px;
+    margin: 40px auto;
+}

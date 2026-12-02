@@ -1,0 +1,173 @@
+/* ThreatSuite Workbench-Specific Layouts, Charts & Utilities */
+
+.ts-pre-wrap {
+    white-space: pre-wrap;
+}
+
+.ts-max-w-form {
+    max-width: 780px;
+}
+
+.ts-truncate-180 {
+    max-width: 180px;
+}
+
+.ts-truncate-260 {
+    max-width: 260px;
+}
+
+.ts-scroll-box-sm {
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.ts-table-scroll-sm {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+/* Code / Evidence / Log Viewer */
+.ts-code-viewer {
+    background-color: var(--ts-surface-alt);
+    border: 1px solid var(--ts-border);
+    border-radius: var(--ts-radius);
+    font-family: var(--ts-font-mono);
+    font-size: 12.5px;
+    line-height: 1.55;
+    padding: 12px 14px;
+    max-height: 520px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--ts-text);
+}
+
+/* Theme-Aware Visualization Panels & CSP-Safe SVG Bars */
+.ts-chart-wrap {
+    position: relative;
+    width: 100%;
+}
+
+.ts-bar-svg {
+    display: block;
+    width: 100%;
+    height: 8px;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.ts-bar-track {
+    fill: var(--ts-chart-grid);
+}
+
+.ts-chart-c1 { background-color: var(--ts-chart-1); fill: var(--ts-chart-1); }
+.ts-chart-c2 { background-color: var(--ts-chart-2); fill: var(--ts-chart-2); }
+.ts-chart-c3 { background-color: var(--ts-chart-3); fill: var(--ts-chart-3); }
+.ts-chart-c4 { background-color: var(--ts-chart-4); fill: var(--ts-chart-4); }
+.ts-chart-c5 { background-color: var(--ts-chart-5); fill: var(--ts-chart-5); }
+.ts-chart-c6 { background-color: var(--ts-chart-6); fill: var(--ts-chart-6); }
+.ts-chart-c7 { background-color: var(--ts-chart-7); fill: var(--ts-chart-7); }
+.ts-chart-c8 { background-color: var(--ts-chart-8); fill: var(--ts-chart-8); }
+.ts-chart-c9 { background-color: var(--ts-chart-9); fill: var(--ts-chart-9); }
+.ts-chart-c10 { background-color: var(--ts-chart-10); fill: var(--ts-chart-10); }
+
+.ts-chart-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+/* Correlation Graph SVG Container */
+.ts-graph-canvas {
+    width: 100%;
+    min-height: 280px;
+    background-color: var(--ts-surface-alt);
+    border: 1px solid var(--ts-border);
+    border-radius: var(--ts-radius);
+    overflow: auto;
+}
+
+.ts-graph-svg {
+    display: block;
+    width: 100%;
+    min-width: 640px;
+    height: 280px;
+}
+
+.ts-graph-edge {
+    stroke: var(--ts-border-strong);
+    stroke-width: 1.5;
+}
+
+.ts-graph-node-case {
+    fill: var(--ts-surface);
+    stroke: var(--ts-chart-2);
+    stroke-width: 2;
+}
+
+.ts-graph-node-ioc {
+    fill: var(--ts-surface);
+    stroke: var(--ts-chart-3);
+    stroke-width: 2;
+}
+
+.ts-graph-label {
+    fill: var(--ts-heading);
+    font-family: var(--ts-font-mono);
+    font-size: 11px;
+}
+
+.ts-graph-sublabel {
+    fill: var(--ts-text-muted);
+    font-family: var(--ts-font-sans);
+    font-size: 10px;
+}
+
+/* Timeline Feed */
+.ts-timeline-item {
+    position: relative;
+    padding-left: 18px;
+    padding-bottom: 12px;
+    border-left: 2px solid var(--ts-border);
+}
+
+.ts-timeline-item::before {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: 4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--ts-primary);
+}
+
+/* EnvelopeX Dropzone & Isolated HTML Sandbox Iframe */
+.ts-dropzone {
+    border: 1px dashed var(--ts-border-strong);
+    border-radius: var(--ts-radius);
+    background-color: var(--ts-surface-alt);
+    padding: 14px 16px;
+    text-align: center;
+    transition: border-color var(--ts-transition), background-color var(--ts-transition);
+}
+
+.ts-dropzone.is-dragover {
+    border-color: var(--ts-primary);
+    background-color: var(--ts-focus-bg);
+}
+
+.ts-sandbox-frame {
+    width: 100%;
+    height: 440px;
+    border: 1px solid var(--ts-border);
+    border-radius: var(--ts-radius);
+    background-color: #FFFFFF;
+}
+
+.ts-nav-tabs-dense .nav-link {
+    padding: 6px 10px;
+    font-size: 12.5px;
+}

@@ -1,0 +1,46 @@
+/* ThreatSuite Responsive Rules & Print Media */
+
+@media (max-width: 1023px) {
+    .ts-sidebar {
+        position: fixed;
+        top: 0;
+        left: -250px;
+        bottom: 0;
+        height: 100vh;
+        transition: left var(--ts-transition);
+    }
+    .ts-shell.is-mobile-open .ts-sidebar {
+        left: 0;
+        box-shadow: var(--ts-shadow-md);
+    }
+    .ts-content {
+        padding: var(--ts-space-4);
+    }
+    .ts-topbar-search {
+        width: 160px;
+    }
+}
+
+@media (max-width: 767px) {
+    .ts-topbar {
+        padding: 0 var(--ts-space-3);
+    }
+    .ts-topbar-search {
+        display: none;
+    }
+    .ts-drawer {
+        width: 100% !important;
+    }
+}
+
+@media print {
+    .ts-sidebar, .ts-topbar, .btn, form {
+        display: none !important;
+    }
+    .ts-content {
+        padding: 0;
+    }
+    .ts-card {
+        border-color: #D3DAE6;
+    }
+}

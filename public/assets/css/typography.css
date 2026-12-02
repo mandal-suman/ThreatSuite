@@ -1,0 +1,81 @@
+/* ThreatSuite Typography — Self-Hosted Inter, Roboto Mono & Manrope */
+
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 300; font-display: swap; src: url("/assets/vendor/fonts/inter-latin-300-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url("/assets/vendor/fonts/inter-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("/assets/vendor/fonts/inter-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("/assets/vendor/fonts/inter-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 700; font-display: swap; src: url("/assets/vendor/fonts/inter-latin-700-normal.woff2") format("woff2"); }
+
+@font-face { font-family: "Roboto Mono"; font-style: normal; font-weight: 300; font-display: swap; src: url("/assets/vendor/fonts/roboto-mono-latin-300-normal.woff2") format("woff2"); }
+@font-face { font-family: "Roboto Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/assets/vendor/fonts/roboto-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Roboto Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/assets/vendor/fonts/roboto-mono-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Roboto Mono"; font-style: normal; font-weight: 600; font-display: swap; src: url("/assets/vendor/fonts/roboto-mono-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Roboto Mono"; font-style: normal; font-weight: 700; font-display: swap; src: url("/assets/vendor/fonts/roboto-mono-latin-700-normal.woff2") format("woff2"); }
+
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 300; font-display: swap; src: url("/assets/vendor/fonts/manrope-latin-300-normal.woff2") format("woff2"); }
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 400; font-display: swap; src: url("/assets/vendor/fonts/manrope-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 500; font-display: swap; src: url("/assets/vendor/fonts/manrope-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 600; font-display: swap; src: url("/assets/vendor/fonts/manrope-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 700; font-display: swap; src: url("/assets/vendor/fonts/manrope-latin-700-normal.woff2") format("woff2"); }
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+html, body {
+    background-color: var(--ts-bg);
+    color: var(--ts-text);
+    font-family: var(--ts-font-sans);
+    font-size: var(--ts-fs-sm);
+    font-weight: 400;
+    line-height: 1.5;
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color var(--ts-transition), color var(--ts-transition);
+}
+
+h1, h2, h3, h4, h5, h6 {
+    color: var(--ts-heading);
+    font-family: var(--ts-font-sans);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.ts-brand-wordmark {
+    font-family: var(--ts-font-brand);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.ts-mono, code, pre {
+    font-family: var(--ts-font-mono);
+    font-size: 12.5px;
+    word-break: break-word;
+}
+
+.ts-num {
+    font-variant-numeric: tabular-nums;
+}
+
+.ts-subtle {
+    color: var(--ts-text-muted);
+    font-size: var(--ts-fs-xs);
+}
+
+.ts-muted {
+    color: var(--ts-text-muted);
+}
+
+.ts-fs-xs { font-size: var(--ts-fs-xs); }
+.ts-fs-sm { font-size: var(--ts-fs-sm); }
+.ts-fs-base { font-size: var(--ts-fs-base); }
+.ts-fs-md { font-size: var(--ts-fs-md); }
+.ts-fs-lg { font-size: var(--ts-fs-lg); }
+.ts-fs-xl { font-size: var(--ts-fs-xl); }
+.ts-fs-xxl { font-size: var(--ts-fs-xxl); }
+
+:focus-visible {
+    outline: 2px solid var(--ts-focus-ring);
+    outline-offset: 2px;
+}

@@ -1,0 +1,174 @@
+/* ThreatSuite EUI v7-Compatible Light & Dark Theme Tokens */
+
+:root,
+[data-theme="light"] {
+    color-scheme: light;
+
+    --ts-bg: #FAFBFD;
+    --ts-surface: #FFFFFF;
+    --ts-surface-alt: #F5F7FA;
+    --ts-surface-raised: #FFFFFF;
+    --ts-border: #D3DAE6;
+    --ts-border-strong: #98A2B3;
+    --ts-mid: #98A2B3;
+
+    --ts-text-muted: #69707D;
+    --ts-text: #343741;
+    --ts-heading: #1A1C21;
+
+    --ts-primary: #006BB4;
+    --ts-primary-hover: #00558F;
+    --ts-primary-text: #FFFFFF;
+    --ts-accent: #017D73;
+    --ts-success: #017D73;
+    --ts-warning: #F5A700;
+    --ts-danger: #BD271E;
+    --ts-danger-hover: #9E1E16;
+    --ts-highlight: #DD0A73;
+    --ts-focus-bg: #E6F0F8;
+    --ts-focus-ring: #006BB4;
+    --ts-chart-grid: #EFF1F4;
+
+    /* Sidebar & Topbar Surfaces (Light Mode) */
+    --ts-sidebar-bg: #FFFFFF;
+    --ts-sidebar-text: #343741;
+    --ts-sidebar-muted: #69707D;
+    --ts-sidebar-hover: #F5F7FA;
+    --ts-sidebar-active-bg: #E6F0F8;
+    --ts-sidebar-active-text: #006BB4;
+    --ts-topbar-bg: #FFFFFF;
+
+    /* Table Interactive States (Light Mode) */
+    --ts-table-header-bg: #F5F7FA;
+    --ts-table-hover: #FAFBFD;
+    --ts-table-selected: #EEF5FA;
+    --ts-table-selected-hover: #E6F0F8;
+
+    /* Semantic Badge Tokens (High-Contrast Light) */
+    --ts-sev-critical-bg: #FCECED;
+    --ts-sev-critical-text: #8F1B14;
+    --ts-sev-critical-border: #E5A9A5;
+    --ts-sev-high-bg: #FFF0EE;
+    --ts-sev-high-text: #BD271E;
+    --ts-sev-high-border: #F2B5B0;
+    --ts-sev-medium-bg: #FFF7E0;
+    --ts-sev-medium-text: #8A5B00;
+    --ts-sev-medium-border: #F5D487;
+    --ts-sev-low-bg: #E6F0F8;
+    --ts-sev-low-text: #00558F;
+    --ts-sev-low-border: #A9CCE6;
+    --ts-sev-info-bg: #E6F4F3;
+    --ts-sev-info-text: #01635B;
+    --ts-sev-info-border: #9CD5CF;
+    --ts-status-neutral-bg: #F5F7FA;
+    --ts-status-neutral-text: #4F5663;
+    --ts-status-neutral-border: #D3DAE6;
+
+    --ts-shadow-sm: 0 1px 2px rgba(26, 28, 33, 0.06);
+    --ts-shadow-md: 0 4px 12px rgba(26, 28, 33, 0.10);
+
+    /* Bootstrap 5 Variable Overrides */
+    --bs-body-bg: var(--ts-bg);
+    --bs-body-color: var(--ts-text);
+    --bs-heading-color: var(--ts-heading);
+    --bs-border-color: var(--ts-border);
+    --bs-card-bg: var(--ts-surface);
+    --bs-card-border-color: var(--ts-border);
+    --bs-modal-bg: var(--ts-surface);
+    --bs-modal-border-color: var(--ts-border);
+    --bs-dropdown-bg: var(--ts-surface);
+    --bs-dropdown-border-color: var(--ts-border);
+    --bs-dropdown-color: var(--ts-text);
+    --bs-dropdown-link-color: var(--ts-text);
+    --bs-dropdown-link-hover-bg: var(--ts-surface-alt);
+    --bs-dropdown-link-hover-color: var(--ts-heading);
+    --bs-primary: var(--ts-primary);
+    --bs-link-color: var(--ts-primary);
+    --bs-link-hover-color: var(--ts-primary-hover);
+}
+
+[data-theme="dark"] {
+    color-scheme: dark;
+
+    --ts-bg: #1A1B20;
+    --ts-surface: #1D1E24;
+    --ts-surface-alt: #25262E;
+    --ts-surface-raised: #25262E;
+    --ts-border: #343741;
+    --ts-border-strong: #535966;
+    --ts-mid: #535966;
+
+    --ts-text-muted: #98A2B3;
+    --ts-text: #DFE5EF;
+    --ts-heading: #DFE5EF;
+
+    --ts-primary: #1BA9F5;
+    --ts-primary-hover: #42BAFA;
+    --ts-primary-text: #0B1219;
+    --ts-accent: #7DE2D1;
+    --ts-success: #7DE2D1;
+    --ts-warning: #FFCE7A;
+    --ts-danger: #FF6666;
+    --ts-danger-hover: #FF8585;
+    --ts-highlight: #F990C0;
+    --ts-focus-bg: #232635;
+    --ts-focus-ring: #1BA9F5;
+    --ts-chart-grid: #343741;
+
+    /* Sidebar & Topbar Surfaces (Dark Mode) */
+    --ts-sidebar-bg: #1D1E24;
+    --ts-sidebar-text: #DFE5EF;
+    --ts-sidebar-muted: #98A2B3;
+    --ts-sidebar-hover: #25262E;
+    --ts-sidebar-active-bg: #232635;
+    --ts-sidebar-active-text: #1BA9F5;
+    --ts-topbar-bg: #1D1E24;
+
+    /* Table Interactive States (Dark Mode) */
+    --ts-table-header-bg: #25262E;
+    --ts-table-hover: #1E1E25;
+    --ts-table-selected: #232635;
+    --ts-table-selected-hover: #202230;
+
+    /* Semantic Badge Tokens (High-Contrast Dark) */
+    --ts-sev-critical-bg: rgba(255, 102, 102, 0.16);
+    --ts-sev-critical-text: #FF8A8A;
+    --ts-sev-critical-border: rgba(255, 102, 102, 0.42);
+    --ts-sev-high-bg: rgba(249, 133, 16, 0.16);
+    --ts-sev-high-text: #FFB169;
+    --ts-sev-high-border: rgba(249, 133, 16, 0.42);
+    --ts-sev-medium-bg: rgba(255, 206, 122, 0.15);
+    --ts-sev-medium-text: #FFCE7A;
+    --ts-sev-medium-border: rgba(255, 206, 122, 0.40);
+    --ts-sev-low-bg: rgba(27, 169, 245, 0.15);
+    --ts-sev-low-text: #6EC8FA;
+    --ts-sev-low-border: rgba(27, 169, 245, 0.40);
+    --ts-sev-info-bg: rgba(125, 226, 209, 0.14);
+    --ts-sev-info-text: #7DE2D1;
+    --ts-sev-info-border: rgba(125, 226, 209, 0.36);
+    --ts-status-neutral-bg: #25262E;
+    --ts-status-neutral-text: #B9C2D0;
+    --ts-status-neutral-border: #3E424E;
+
+    --ts-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --ts-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.42);
+
+    /* Bootstrap 5 Variable Overrides */
+    --bs-body-bg: var(--ts-bg);
+    --bs-body-color: var(--ts-text);
+    --bs-heading-color: var(--ts-heading);
+    --bs-border-color: var(--ts-border);
+    --bs-card-bg: var(--ts-surface);
+    --bs-card-border-color: var(--ts-border);
+    --bs-modal-bg: var(--ts-surface-raised);
+    --bs-modal-border-color: var(--ts-border-strong);
+    --bs-dropdown-bg: var(--ts-surface-raised);
+    --bs-dropdown-border-color: var(--ts-border-strong);
+    --bs-dropdown-color: var(--ts-text);
+    --bs-dropdown-link-color: var(--ts-text);
+    --bs-dropdown-link-hover-bg: var(--ts-focus-bg);
+    --bs-dropdown-link-hover-color: var(--ts-heading);
+    --bs-primary: var(--ts-primary);
+    --bs-link-color: var(--ts-primary);
+    --bs-link-hover-color: var(--ts-primary-hover);
+}

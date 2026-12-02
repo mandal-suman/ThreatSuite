@@ -1,0 +1,33 @@
+{
+    "name": "threatsuite/platform",
+    "description": "ThreatSuite — Unified Security Investigation & Intelligence Platform",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.2",
+        "ext-fileinfo": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*",
+        "ext-sodium": "*",
+        "zbateson/mail-mime-parser": "^4.0"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "ThreatSuite\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "ThreatSuite\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
