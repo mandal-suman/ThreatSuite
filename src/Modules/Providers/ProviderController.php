@@ -29,13 +29,30 @@ final class ProviderController
         $orgId = (int) $ctx->organizationId;
         $providers = $this->repo->listForOrg($orgId);
 
+        $active = [];
+        $conditional = [];
+        $deprecated = [];
+        foreach ($providers as $p) {
+            $state = (string) ($p['lifecycle_state'] ?? ProviderRegistry::get((string) $p['provider_key'])['lifecycle_state'] ?? 'active');
+            if ($state === ProviderRegistry::LIFECYCLE_DEPRECATED) {
+                $deprecated[] = $p;
+            } elseif ($state === ProviderRegistry::LIFECYCLE_CONDITIONAL) {
+                $conditional[] = $p;
+            } else {
+                $active[] = $p;
+            }
+        }
+
         return Response::html($this->view->render('admin/providers', [
             'pageTitle' => 'External Intelligence Providers',
             'breadcrumbs' => [
                 ['label' => 'Administration', 'url' => '/admin/organization'],
                 ['label' => 'External Providers', 'url' => '/admin/providers'],
             ],
-            'providers' => $providers,
+            'activeProviders' => $active,
+            'conditionalProviders' => $conditional,
+            'deprecatedProviders' => $deprecated,
+            'hasApprovedIpReputation' => $this->repo->hasApprovedIpReputationProvider($orgId),
             'registry' => ProviderRegistry::definitions(),
             'success' => $this->sessions->flash('success'),
             'error' => $this->sessions->flash('error'),
@@ -61,11 +78,32 @@ final class ProviderController
     }
 
     /** @param array<string, string> $params */
+    public function approveTerms(Request $request, AuthContext $ctx, array $params): Response
+    {
+        $key = (string) ($params['key'] ?? '');
+        $notes = (string) $request->post('review_note', '');
+        try {
+            $this->enrichment->approveTermsReview($ctx, $key, $notes, $request);
+            $this->sessions->flash('success', "Terms review recorded for '{$key}'. You may now configure and enable it.");
+        } catch (ValidationException $e) {
+            $this->sessions->flash('error', $e->getMessage());
+        }
+        return Response::redirect('/admin/providers');
+    }
+
+    /** @param array<string, string> $params */
     public function revoke(Request $request, AuthContext $ctx, array $params): Response
     {
         $key = (string) ($params['key'] ?? '');
         $this->enrichment->revokeCredential($ctx, $key, $request);
         $this->sessions->flash('success', "Credential revoked and provider '{$key}' disabled.");
+        return Response::redirect('/admin/providers');
+    }
+
+    public function purgeDeprecated(Request $request, AuthContext $ctx): Response
+    {
+        $count = $this->enrichment->purgeDeprecatedCredentials($ctx, $request);
+        $this->sessions->flash('success', "Removed {$count} stored credential(s) from deprecated providers. Revoke any unused keys directly with the vendor.");
         return Response::redirect('/admin/providers');
     }
 
@@ -91,7 +129,7 @@ final class ProviderController
         $caseIdRaw = (string) $request->post('case_id', '');
         $caseId = $caseIdRaw !== '' ? (int) $caseIdRaw : null;
         $redirectTo = (string) $request->post('redirect_to', '/iocs');
-        if (!str_starts_with($redirectTo, '/')) {
+        if (!str_starts_with($redirectTo, '/') || str_starts_with($redirectTo, '//')) {
             $redirectTo = '/iocs';
         }
 
@@ -100,7 +138,7 @@ final class ProviderController
             if ($res->error !== null) {
                 $this->sessions->flash('error', sprintf('%s [%s]: %s', $providerKey, $res->error->errorClass, $res->error->safeMessage));
             } else {
-                $this->sessions->flash('success', sprintf('%s returned: %s', $providerKey, $res->providerResult ?? $res->status));
+                $this->sessions->flash('success', sprintf('%s returned [%s]: %s', $providerKey, $res->status, $res->providerResult ?? $res->status));
             }
         } catch (ValidationException $e) {
             $this->sessions->flash('error', $e->getMessage());
