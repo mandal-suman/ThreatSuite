@@ -9,9 +9,9 @@
 /** @var list<array<string, mixed>> $orgUsers */
 
 $exportQuery = http_build_query($filters);
-$actionsHtml = '';
+$actionsHtml = '<a href="/admin/audit?verify_chain=1" class="btn btn-secondary btn-sm"><i data-lucide="shield-check" width="15" height="15" aria-hidden="true"></i><span>Verify Hash Chain</span></a> ';
 if ($auth->hasPermission('audit.export')) {
-    $actionsHtml = '<a href="/admin/audit/export?' . $view->e($exportQuery) . '&format=csv" class="btn btn-secondary btn-sm"><i data-lucide="download" width="15" height="15" aria-hidden="true"></i><span>Export CSV</span></a> '
+    $actionsHtml .= '<a href="/admin/audit/export?' . $view->e($exportQuery) . '&format=csv" class="btn btn-secondary btn-sm"><i data-lucide="download" width="15" height="15" aria-hidden="true"></i><span>Export CSV</span></a> '
         . '<a href="/admin/audit/export?' . $view->e($exportQuery) . '&format=json" class="btn btn-secondary btn-sm"><i data-lucide="download" width="15" height="15" aria-hidden="true"></i><span>Export JSON</span></a>';
 }
 $totalPages = max(1, (int) ceil($total / $limit));
@@ -21,6 +21,15 @@ $totalPages = max(1, (int) ceil($total / $limit));
     'subtitle' => "Tamper-evident security and operational event history for {$auth->organizationName}. Matching events: {$total}.",
     'actionsHtml' => $actionsHtml,
 ]) ?>
+
+<?php if (!empty($chainResult)): ?>
+    <?= $view->component('alert_banner', [
+        'type' => !empty($chainResult['valid']) ? 'success' : 'danger',
+        'message' => !empty($chainResult['valid'])
+            ? sprintf('Audit hash-chain integrity VERIFIED (%d events checked, 0 breaks).', (int) $chainResult['checked'])
+            : sprintf('Audit hash-chain verification FAILED (%d error(s) across %d events). Do not modify historical records.', count($chainResult['errors']), (int) $chainResult['checked']),
+    ]) ?>
+<?php endif; ?>
 
 <?= $view->component('alert_banner', [
     'type' => 'info',
