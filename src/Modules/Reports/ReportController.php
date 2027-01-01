@@ -105,10 +105,31 @@ final class ReportController
             ],
             'report' => $report,
             'snapshot' => $snapshot,
+            'approvals' => $this->repo->listApprovals((int) $ctx->organizationId, (int) $report['id']),
+            'attributions' => ReportService::sourceAttributions(),
             'caseModifiedAfter' => $caseModifiedAfter,
             'success' => $this->sessions->flash('success'),
             'error' => $this->sessions->flash('error'),
         ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function approve(Request $request, AuthContext $ctx, array $params): Response
+    {
+        $uid = (string) ($params['uid'] ?? '');
+        try {
+            $this->service->recordApprovalDecision(
+                $ctx,
+                $uid,
+                (string) $request->post('decision', ''),
+                (string) $request->post('comment', ''),
+                $request
+            );
+            $this->sessions->flash('success', 'Report approval decision recorded.');
+        } catch (ValidationException $e) {
+            $this->sessions->flash('error', $e->getMessage());
+        }
+        return Response::redirect('/reports/' . rawurlencode($uid));
     }
 
     /** @param array<string, string> $params */
@@ -117,6 +138,10 @@ final class ReportController
         $uid = (string) ($params['uid'] ?? '');
         $format = strtolower((string) $request->query('format', 'html'));
 
+        if ($format === 'json') {
+            $jsonBytes = $this->service->buildCaseBundleJson($ctx, $uid, $request);
+            return Response::textDownload($jsonBytes, "threatsuite-case-bundle-{$uid}.json", 'application/json; charset=UTF-8');
+        }
         if ($format === 'pdf') {
             $pdfBytes = $this->service->buildPdfExport($ctx, $uid, $request);
             return Response::textDownload($pdfBytes, "threatsuite-report-{$uid}.pdf", 'application/pdf');
