@@ -50,11 +50,30 @@ ThreatSuite is a self-hosted, tenant-isolated security investigation workbench b
    - Passive URL decomposition, IDN/punycode & lexical lure analysis, sensitive query redaction, and optional SSRF-hardened redirect header & TLS inspection (`SsrfGuard` blocking loopback, RFC1918, link-local/cloud metadata, IPv4-mapped IPv6, and DNS rebinding via `CURLOPT_RESOLVE` pinning).
 2. **DNSScope (`src/Modules/DNSScope/`)**
    - Multi-resolver queries (`system`, `google_doh`, `cloudflare_doh`) with internal-domain DoH blocking, `A`/`AAAA`/`MX`/`NS`/`TXT`/`CNAME`/`SOA`/`PTR` inspection, SPF lookup-limit & DMARC/DKIM policy parsing, Shannon label entropy & low-TTL heuristics.
-3. **Provider Adapter Framework & Phase 1 Sources (`src/Modules/Providers/`)**
-   - Shared `EnrichmentService` enforcing encrypted credential storage, explicit analyst confirmation, private/sensitive-URL policy blocking, response caching, daily per-org quotas, circuit breaker, and external-lookup audit logging.
-   - Phase 1 adapters: `AbuseIPDB`, `PhishTank`, `IPinfo Lite`, `Google Public DNS DoH`, and `Cloudflare DoH`.
+3. **Provider Adapter Framework & Licensing-Aware Portfolio (`src/Modules/Providers/`)**
+   - Shared `EnrichmentService` enforcing encrypted credential storage, lifecycle gates (`active`/`conditional`/`deprecated`), explicit analyst confirmation, private/sensitive-URL policy blocking, response caching (positive & negative TTLs, `is_historical` guard), separated vendor vs. ThreatSuite internal quotas, rolling-window `ProviderRateLimiter`, circuit breaker with audited transitions, and external-lookup audit logging.
+   - **Active / Public Protocol Adapters:** `CIRCL Hashlookup` (MD5/SHA-1/SHA-256, CC-BY), `IANA-Bootstrap RDAP` (RFC 9224, PII-stripped), `IPinfo Lite` (country/ASN context only, CC BY-SA 4.0), `FIRST EPSS` (CVE likelihood), `NIST NVD CVE API 2.0` (5 req / 30s rolling limit, non-endorsement notice), `Google Public DNS DoH`, and `Cloudflare DoH`.
+   - **Conditional Adapter:** `PhishTank` (disabled by default pending Cisco EULA review).
+   - **Deprecated / Retired Adapters (fail closed, zero network calls):** `AbuseIPDB Free`, `URLhaus Community`, `ThreatFox Community`, `MalwareBazaar Community`. Historical results remain readable and labeled `Historical — provider retired`. See [docs/provider_licensing_review.md](docs/provider_licensing_review.md).
 4. **Versioned Case Reports (`src/Modules/Reports/`)**
-   - Immutable `report_snapshots` per case with configurable redaction profiles (`redact_emails`, `redact_ips`, `redact_url_queries`, `exclude_internal_notes`), printable HTML export, pure-PHP multi-page PDF 1.4 export (`SimplePdfWriter`), and export auditing.
+   - Immutable `report_snapshots` (`schema_version: 2.0`) per case with `snapshot_sha256`, configurable redaction profiles, SOC Lead/Admin approval sign-off (`report_approvals`), mandatory source attribution notices, printable HTML export, pure-PHP PDF 1.4 export (`SimplePdfWriter`), and structured JSON case bundle export with evidence manifest.
+
+## Platform Engineering & Unification (Implemented)
+
+1. **Shared Contracts & Unified Pipelines (`src/Contracts/`, `src/Modules/Jobs/`, `src/Modules/Findings/`, `src/Modules/Relationships/`)**
+   - Immutable `InvestigationContext`, `OperationalState`, `FindingDto`, `RelationshipDto`, `AnalysisRunDto`, `EvidenceReference`, and `WorkbenchEmitter` automatically emitting `analysis_runs`, `platform_findings`, and `platform_relationships` from EnvelopeX, LogSleuth, URLScope, DNSScope, and `EnrichmentService`.
+   - Unified database-backed job queue (`platform_jobs`, `bin/worker.php`) with optimistic claim/lease recovery, idempotency keys, exponential backoff with jitter, dead-lettering, and worker heartbeats.
+2. **Unified Analyst Experience**
+   - `/findings` — cross-module findings workbench separating severity, confidence, provenance, and versioned analyst dispositions.
+   - `/relationships` — keyboard-accessible one-hop relationship explorer.
+   - Case Workspace tabs for **Tasks & Checklists** (with templates), **Findings**, **Relationships**, **Linked Cases**, and **Closure Outcome Codes**.
+   - `/search/saved` — allowlisted JSON saved searches (no raw SQL).
+   - `/notifications` — tenant-scoped persisted alerts.
+   - `/iocs/watchlists` & `/iocs/cve` — local watchlists, expiring allowlists, **STIX 2.1** preview/import/export ([docs/stix_supported_matrix.md](docs/stix_supported_matrix.md)), and on-demand CVE context (`FIRST EPSS` + `NIST NVD`).
+3. **Governed Rules, Integrity & Operations**
+   - `/admin/rules` — versioned `RuleRegistry`, ReDoS-safe `SafeRuleEvaluator`, offline `MitreAttackCatalogue`, and expiring audited `RuleSuppressionService`.
+   - `/admin/health`, `/admin/retention` (dry-run honoring legal holds), and `/admin/audit?verify_chain=1` (per-scope advisory-locked append-only chain).
+   - CLI tools: `bin/worker.php`, `bin/verify-evidence.php`, and `bin/verify-audit.php`. See [docs/operations_backup_restore.md](docs/operations_backup_restore.md).
 
 ## EnvelopeX Workbench & UI Redesign (Implemented)
 
@@ -77,9 +96,11 @@ ThreatSuite is a self-hosted, tenant-isolated security investigation workbench b
    php bin/migrate.php up
    php bin/seed.php
    ```
-3. Optional async worker for queued EnvelopeX jobs:
+3. Optional async workers & integrity commands:
    ```bash
-   php bin/envelopex-worker.php --limit=20
+   php bin/worker.php --limit=20
+   php bin/verify-evidence.php --limit=200
+   php bin/verify-audit.php
    ```
 4. Serve the `public/` directory (never the repository root):
    ```bash
