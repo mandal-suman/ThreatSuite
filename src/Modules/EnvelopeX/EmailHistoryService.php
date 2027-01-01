@@ -125,4 +125,55 @@ class EmailHistoryService
 
         return ['items' => $items, 'total' => $total];
     }
+
+    /**
+     * Group email submissions into conversation threads using Message-ID, In-Reply-To, and References.
+     * Note: These headers can be forged; grouping is a structural relationship, NOT authenticated identity.
+     *
+     * @param list<array<string, mixed>> $submissions
+     * @return list<array{thread_key: string, messages: list<array<string, mixed>>, trust_warning: string}>
+     */
+    public static function groupByThread(array $submissions): array
+    {
+        $warning = 'Message-ID, In-Reply-To, and References headers can be forged; thread grouping is not authenticated identity.';
+        $msgToRoot = [];
+        $groups = [];
+
+        foreach ($submissions as $sub) {
+            $msgId = self::normalizeMsgId((string) ($sub['message_id'] ?? ''));
+            $inReplyTo = self::normalizeMsgId((string) ($sub['in_reply_to'] ?? ''));
+            $refs = preg_split('/\s+/', trim((string) ($sub['references_header'] ?? ''))) ?: [];
+            $refIds = array_values(array_filter(array_map([self::class, 'normalizeMsgId'], $refs)));
+
+            $root = null;
+            if ($refIds !== [] && isset($msgToRoot[$refIds[0]])) {
+                $root = $msgToRoot[$refIds[0]];
+            } elseif ($inReplyTo !== '' && isset($msgToRoot[$inReplyTo])) {
+                $root = $msgToRoot[$inReplyTo];
+            } elseif ($refIds !== []) {
+                $root = $refIds[0];
+            } elseif ($inReplyTo !== '') {
+                $root = $inReplyTo;
+            } elseif ($msgId !== '') {
+                $root = $msgId;
+            } else {
+                $root = 'standalone:' . (string) ($sub['submission_uid'] ?? spl_object_id((object) $sub));
+            }
+
+            if ($msgId !== '') {
+                $msgToRoot[$msgId] = $root;
+            }
+            if (!isset($groups[$root])) {
+                $groups[$root] = ['thread_key' => $root, 'messages' => [], 'trust_warning' => $warning];
+            }
+            $groups[$root]['messages'][] = $sub;
+        }
+
+        return array_values($groups);
+    }
+
+    private static function normalizeMsgId(string $raw): string
+    {
+        return strtolower(trim($raw, " \t\n\r<>"));
+    }
 }
