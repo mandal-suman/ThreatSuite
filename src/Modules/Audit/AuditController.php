@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ThreatSuite\Modules\Audit;
 
+use ThreatSuite\Core\Database;
 use ThreatSuite\Core\Request;
 use ThreatSuite\Core\Response;
 use ThreatSuite\Core\View;
@@ -17,7 +18,8 @@ final class AuditController
         private readonly AuditService $audit,
         private readonly UserRepository $users,
         private readonly RbacService $rbac,
-        private readonly View $view
+        private readonly View $view,
+        private readonly ?Database $db = null
     ) {
     }
 
@@ -64,6 +66,15 @@ final class AuditController
             $ctx->sessionRef
         );
 
+        $chainResult = null;
+        if ($request->query('verify_chain') === '1' && $this->db !== null) {
+            $rows = $this->db->fetchAll(
+                'SELECT id, organization_id, prev_hash, event_hash FROM audit_logs WHERE organization_id = ? ORDER BY id ASC LIMIT 50000',
+                [$orgId]
+            );
+            $chainResult = AuditChainVerifier::verifyChain($rows);
+        }
+
         return Response::html($this->view->render('admin/audit', [
             'pageTitle' => 'Activity & Audit Trail',
             'breadcrumbs' => [
@@ -76,6 +87,7 @@ final class AuditController
             'limit' => $limit,
             'filters' => $filters,
             'orgUsers' => $orgUsers,
+            'chainResult' => $chainResult,
         ]));
     }
 
