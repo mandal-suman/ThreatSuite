@@ -84,6 +84,30 @@ $actions = $auth->hasPermission('iocs.create')
     </div>
 </div>
 
+<div class="ts-card mb-4">
+    <div class="ts-card-header"><h2 class="ts-card-title">Domain Registration Context (IANA-Bootstrap RDAP)</h2></div>
+    <p class="small ts-muted mb-2">RDAP registration metadata is separate from DNS records. Registrant personal contact details (names, emails, phones, postal addresses) are stripped by policy.</p>
+    <?php if (empty($analysis['query_kind']) || $analysis['query_kind'] === 'domain'): ?>
+        <?php if ($auth->hasPermission('enrichment.run')): ?>
+            <form method="post" action="/enrichment/lookup" class="d-flex flex-wrap align-items-center gap-2">
+                <?= $view->csrfField() ?>
+                <input type="hidden" name="provider_key" value="iana_rdap">
+                <input type="hidden" name="indicator_type" value="domain">
+                <input type="hidden" name="indicator_value" value="<?= $view->e($analysis['query_target']) ?>">
+                <input type="hidden" name="case_id" value="<?= (int) $analysis['case_id'] ?>">
+                <input type="hidden" name="redirect_to" value="/dnsscope/<?= $view->e($uid) ?>">
+                <div class="form-check me-2">
+                    <input class="form-check-input" type="checkbox" name="confirm_external" value="1" id="confirmDnsRdap" required>
+                    <label class="form-check-label small" for="confirmDnsRdap">Confirm public RDAP lookup for <code class="ts-mono"><?= $view->e($analysis['query_target']) ?></code></label>
+                </div>
+                <button type="submit" class="btn btn-secondary btn-sm">Query IANA RDAP</button>
+            </form>
+        <?php else: ?>
+            <div class="small ts-subtle">Requires <code>enrichment.run</code> permission to initiate RDAP lookups.</div>
+        <?php endif; ?>
+    <?php endif; ?>
+</div>
+
 <div class="ts-card">
     <div class="ts-card-header"><h2 class="ts-card-title">Resolved DNS Records (<?= count($records) ?>)</h2></div>
     <?php if ($records === []): ?>
