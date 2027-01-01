@@ -9,13 +9,51 @@ use ThreatSuite\Modules\URLScope\SsrfGuard;
 
 class DnsResolverService
 {
-    public const RECORD_TYPES = ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CNAME', 'SOA'];
+    public const RECORD_TYPES = ['A', 'AAAA', 'MX', 'NS', 'TXT', 'CNAME', 'SOA', 'CAA', 'SRV'];
     public const RESOLVERS = ['system', 'google_doh', 'cloudflare_doh'];
 
     private const TYPE_CODES = [
         'A' => 1, 'NS' => 2, 'CNAME' => 5, 'SOA' => 6,
         'PTR' => 12, 'MX' => 15, 'TXT' => 16, 'AAAA' => 28,
+        'SRV' => 33, 'CAA' => 257,
     ];
+
+    /**
+     * Compare answers for the same DNS name/type across multiple resolvers on demand.
+     * Note: recursive resolver answers are time- and resolver-dependent, not authoritative zone state.
+     *
+     * @param list<string> $resolverKeys
+     * @return array{name: string, type: string, results: array<string, array<string, mixed>>, differs: bool, note: string}
+     */
+    public function compareResolvers(string $name, string $type, array $resolverKeys = ['system', 'google_doh', 'cloudflare_doh']): array
+    {
+        $type = strtoupper(trim($type));
+        $results = [];
+        $signatures = [];
+        foreach ($resolverKeys as $rk) {
+            if (!in_array($rk, self::RESOLVERS, true)) {
+                continue;
+            }
+            try {
+                $r = $this->resolve($name, [$type], $rk);
+                $values = array_values(array_map(static fn (array $rec): string => (string) ($rec['value'] ?? ''), $r['records']));
+                sort($values);
+                $sig = $r['status'] . '|' . implode(',', $values);
+                $signatures[] = $sig;
+                $results[$rk] = ['status' => $r['status'], 'dnssec_ad' => $r['dnssec_ad'], 'values' => $values, 'count' => count($values), 'error' => null];
+            } catch (\Throwable $e) {
+                $results[$rk] = ['status' => 'ERROR', 'dnssec_ad' => null, 'values' => [], 'count' => 0, 'error' => $e->getMessage()];
+            }
+        }
+        $differs = count(array_unique($signatures)) > 1;
+        return [
+            'name' => $name,
+            'type' => $type,
+            'results' => $results,
+            'differs' => $differs,
+            'note' => 'Recursive resolver responses are time- and resolver-dependent; differences do not automatically indicate hijacking or malicious activity.',
+        ];
+    }
 
     /**
      * Resolve DNS records using system resolver or approved DoH resolver.
@@ -64,7 +102,8 @@ class DnsResolverService
         $constMap = [
             'A' => DNS_A, 'AAAA' => DNS_AAAA, 'MX' => DNS_MX,
             'NS' => DNS_NS, 'TXT' => DNS_TXT, 'CNAME' => DNS_CNAME,
-            'SOA' => DNS_SOA, 'PTR' => DNS_PTR,
+            'SOA' => DNS_SOA, 'PTR' => DNS_PTR, 'SRV' => DNS_SRV,
+            'CAA' => defined('DNS_CAA') ? DNS_CAA : 0,
         ];
 
         $records = [];
@@ -110,6 +149,8 @@ class DnsResolverService
             'NS', 'CNAME', 'PTR' => $row['target'] ?? null,
             'TXT' => $row['txt'] ?? null,
             'SOA' => isset($row['mname']) ? ($row['mname'] . ' ' . ($row['rname'] ?? '') . ' serial=' . ($row['serial'] ?? '')) : null,
+            'SRV' => isset($row['target']) ? sprintf('%d %d %d %s', (int) ($row['pri'] ?? 0), (int) ($row['weight'] ?? 0), (int) ($row['port'] ?? 0), $row['target']) : null,
+            'CAA' => isset($row['tag'], $row['value']) ? sprintf('%d %s "%s"', (int) ($row['flags'] ?? 0), $row['tag'], $row['value']) : null,
             default => null,
         };
     }
