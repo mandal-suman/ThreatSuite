@@ -218,26 +218,28 @@ final class EnvelopeXWorkbenchTest extends TestCase
 
     public function testQuarantinePipelineAdaptersRiskAndWebhookSsrf(): void
     {
-        // Adapters: MalwareBazaar no_match vs ThreatFox match vs URLhaus match
+        // Retired community adapters fail closed with disabled status and zero network calls
         $mb = new MalwareBazaarAdapter(new HttpTransport(static fn () => [
             'status' => 200, 'headers' => [], 'body' => json_encode(['query_status' => 'hash_not_found']), 'error' => null, 'timed_out' => false,
         ]));
         $mbRes = $mb->lookup('sha256', str_repeat('a', 64), ['organization_id' => 1, 'api_key' => 'k']);
-        $this->assertSame('no_match', $mbRes->status);
-        $this->assertStringContainsString('does not prove safety', (string) $mbRes->providerResult);
+        $this->assertSame('disabled', $mbRes->status);
+        $this->assertTrue($mbRes->isHistorical);
 
         $tf = new ThreatFoxAdapter(new HttpTransport(static fn () => [
             'status' => 200, 'headers' => [], 'body' => json_encode(['query_status' => 'ok', 'data' => [['id' => '99', 'malware_printable' => 'LummaStealer', 'confidence_level' => 95]]]), 'error' => null, 'timed_out' => false,
         ]));
         $tfRes = $tf->lookup('domain', 'c2.example', ['organization_id' => 1, 'api_key' => 'k']);
-        $this->assertSame('success', $tfRes->status);
-        $this->assertSame(95, $tfRes->providerConfidence);
+        $this->assertSame('disabled', $tfRes->status);
+        $tfHist = $tf->normalizeResponse(['query_status' => 'ok', 'data' => [['id' => '99', 'malware_printable' => 'LummaStealer', 'confidence_level' => 95]]], 'domain', 'c2.example');
+        $this->assertSame('success', $tfHist->status);
+        $this->assertTrue($tfHist->isHistorical);
 
         $uh = new UrlhausAdapter(new HttpTransport(static fn () => [
             'status' => 503, 'headers' => [], 'body' => '', 'error' => null, 'timed_out' => false,
         ]));
         $uhRes = $uh->lookup('url', 'http://bad.example/a.exe', ['organization_id' => 1, 'api_key' => 'k']);
-        $this->assertSame('error', $uhRes->status);
+        $this->assertSame('disabled', $uhRes->status);
 
         // Explainable classification score
         $classifier = new ClassificationService($this->createStub(Database::class));
