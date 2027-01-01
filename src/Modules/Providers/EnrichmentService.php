@@ -7,6 +7,7 @@ namespace ThreatSuite\Modules\Providers;
 use ThreatSuite\Contracts\NormalizedEnrichmentResult;
 use ThreatSuite\Contracts\ProviderAdapterInterface;
 use ThreatSuite\Contracts\ProviderError;
+use ThreatSuite\Contracts\RelationshipDto;
 use ThreatSuite\Core\Config;
 use ThreatSuite\Core\Crypto;
 use ThreatSuite\Core\Exceptions\ValidationException;
@@ -28,6 +29,7 @@ use ThreatSuite\Modules\Providers\Adapters\ThreatFoxAdapter;
 use ThreatSuite\Modules\Providers\Adapters\UrlhausAdapter;
 use ThreatSuite\Modules\Rbac\AuthContext;
 use ThreatSuite\Modules\Rbac\RbacService;
+use ThreatSuite\Modules\Relationships\RelationshipService;
 use ThreatSuite\Modules\URLScope\UrlLexicalAnalyzer;
 
 class EnrichmentService
@@ -41,7 +43,8 @@ class EnrichmentService
         private readonly AuditService $audit,
         private readonly Config $config,
         ?HttpTransport $transport = null,
-        ?ProviderRateLimiter $rateLimiter = null
+        ?ProviderRateLimiter $rateLimiter = null,
+        private readonly ?RelationshipService $relationships = null
     ) {
         $http = $transport ?? new HttpTransport();
         $limiter = $rateLimiter ?? new ProviderRateLimiter();
@@ -255,6 +258,19 @@ class EnrichmentService
         }
 
         $this->repo->saveEnrichment($result, $caseId, $ctx->userId, $now);
+
+        if ($this->relationships !== null && $result->isCacheable()) {
+            $safeTarget = $norm['type'] === 'url' ? hash('sha256', $normalizedValue) : $normalizedValue;
+            $this->relationships->link(new RelationshipDto(
+                $orgId, $caseId,
+                $norm['type'], $safeTarget,
+                'provider', $providerKey,
+                RelationshipDto::TYPE_ENRICHED_BY,
+                'provider',
+                sprintf('Enriched via %s (%s).', $providerKey, $result->status),
+                limitations: $result->attributionText ?? 'External provider observation is distinct from local verdict.'
+            ));
+        }
 
         $this->audit->record(
             $orgId,
