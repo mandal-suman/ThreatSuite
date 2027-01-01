@@ -6,7 +6,6 @@
     <div class="mb-3">
         <img src="/assets/images/ts-text-logo.png" alt="ThreatSuite" class="ts-auth-logo-img ts-logo-light mb-2">
         <img src="/assets/images/ts-text-logo-dark.png" alt="ThreatSuite" class="ts-auth-logo-img ts-logo-dark mb-2">
-        <h1 class="h5 mb-1">Password Recovery</h1>
         <p class="ts-muted small mb-0">Request a single-use, time-limited password reset token.</p>
     </div>
 
