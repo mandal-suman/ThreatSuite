@@ -26,7 +26,7 @@ final class CorrelationIdempotencyTest extends TestCase
     {
         $runner = new MigrationRunner($this->createStub(Database::class), dirname(__DIR__, 2) . '/database/migrations');
         $files = glob(dirname(__DIR__, 2) . '/database/migrations/*.sql') ?: [];
-        $this->assertCount(12, $files);
+        $this->assertCount(16, $files);
         foreach ($files as $file) {
             $sql = file_get_contents($file);
             $this->assertIsString($sql);
