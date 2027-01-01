@@ -74,6 +74,14 @@ $isActive = static fn (string $prefix): string => ($currentPath === $prefix || (
                     <i data-lucide="folder-open" width="16" height="16" aria-hidden="true"></i>
                     <span class="ts-nav-label">Cases &amp; Evidence</span>
                 </a>
+                <a href="/findings" class="ts-nav-link <?= $isActive('/findings') ?>" title="Unified Findings">
+                    <i data-lucide="shield-alert" width="16" height="16" aria-hidden="true"></i>
+                    <span class="ts-nav-label">Unified Findings</span>
+                </a>
+                <a href="/relationships" class="ts-nav-link <?= $isActive('/relationships') ?>" title="Relationship Explorer">
+                    <i data-lucide="network" width="16" height="16" aria-hidden="true"></i>
+                    <span class="ts-nav-label">Relationships</span>
+                </a>
                 <a href="/correlations" class="ts-nav-link <?= $isActive('/correlations') ?>" title="Correlation Explorer">
                     <i data-lucide="git-merge" width="16" height="16" aria-hidden="true"></i>
                     <span class="ts-nav-label">Correlation Explorer</span>
@@ -81,6 +89,10 @@ $isActive = static fn (string $prefix): string => ($currentPath === $prefix || (
                 <a href="/timeline" class="ts-nav-link <?= $isActive('/timeline') ?>" title="Investigation Timeline">
                     <i data-lucide="activity" width="16" height="16" aria-hidden="true"></i>
                     <span class="ts-nav-label">Investigation Timeline</span>
+                </a>
+                <a href="/search/saved" class="ts-nav-link <?= $isActive('/search/saved') ?>" title="Saved Searches">
+                    <i data-lucide="bookmark" width="16" height="16" aria-hidden="true"></i>
+                    <span class="ts-nav-label">Saved Searches</span>
                 </a>
             <?php endif; ?>
 
@@ -153,9 +165,21 @@ $isActive = static fn (string $prefix): string => ($currentPath === $prefix || (
                     </a>
                 <?php endif; ?>
                 <?php if ($auth->hasPermission('enrichment.configure') || $auth->hasPermission('organization.read')): ?>
-                    <a href="/admin/providers" class="ts-nav-link <?= $isActive('/admin/providers') ?>" title="Platform Settings">
+                    <a href="/admin/providers" class="ts-nav-link <?= $isActive('/admin/providers') ?>" title="External Providers">
                         <i data-lucide="sliders-horizontal" width="16" height="16" aria-hidden="true"></i>
-                        <span class="ts-nav-label">Platform Settings</span>
+                        <span class="ts-nav-label">External Providers</span>
+                    </a>
+                    <a href="/admin/rules" class="ts-nav-link <?= $isActive('/admin/rules') ?>" title="Detection Rules">
+                        <i data-lucide="list-checks" width="16" height="16" aria-hidden="true"></i>
+                        <span class="ts-nav-label">Detection Rules</span>
+                    </a>
+                    <a href="/admin/retention" class="ts-nav-link <?= $isActive('/admin/retention') ?>" title="Retention Preview">
+                        <i data-lucide="archive" width="16" height="16" aria-hidden="true"></i>
+                        <span class="ts-nav-label">Retention Preview</span>
+                    </a>
+                    <a href="/admin/health" class="ts-nav-link <?= $isActive('/admin/health') ?>" title="Operational Health">
+                        <i data-lucide="heart-pulse" width="16" height="16" aria-hidden="true"></i>
+                        <span class="ts-nav-label">Operational Health</span>
                     </a>
                 <?php endif; ?>
             <?php endif; ?>
@@ -227,8 +251,9 @@ $isActive = static fn (string $prefix): string => ($currentPath === $prefix || (
                                     <?php endforeach; ?>
                                 </div>
                             <?php endif; ?>
-                            <div class="px-3 py-2 text-center">
-                                <a href="/correlations?disposition=needs_review" class="small fw-semibold">Open Correlation Explorer</a>
+                            <div class="px-3 py-2 text-center d-flex justify-content-between">
+                                <a href="/correlations?disposition=needs_review" class="small fw-semibold">Correlations</a>
+                                <a href="/notifications" class="small fw-semibold">All Notifications</a>
                             </div>
                         </div>
                     </div>
