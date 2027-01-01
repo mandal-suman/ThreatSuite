@@ -139,6 +139,12 @@ $tags = json_decode((string) ($ioc['tags_json'] ?? '[]'), true) ?: [];
             </div>
             <p class="ts-subtle small mb-3">Provider responses are preserved separately as supporting intelligence and never automatically overwrite your analyst disposition or severity.</p>
 
+            <?php if (in_array((string) $ioc['indicator_type'], ['ipv4', 'ipv6'], true) && empty($hasApprovedIpReputation)): ?>
+                <div class="alert alert-warning small py-2 mb-3" role="status">
+                    No approved external IP reputation source is configured. IPinfo Lite provides country/ASN context only — not an abuse verdict.
+                </div>
+            <?php endif; ?>
+
             <?php if ($auth->hasPermission('enrichment.run') && $matchingProviders !== []): ?>
                 <form method="post" action="/enrichment/lookup" class="p-3 rounded border mb-3" data-ts-submit-lock="1">
                     <?= $view->csrfField() ?>
@@ -176,9 +182,19 @@ $tags = json_decode((string) ($ioc['tags_json'] ?? '[]'), true) ?: [];
                         <tbody>
                         <?php foreach ($enrichments as $en): ?>
                             <tr>
-                                <td class="ts-mono small"><?= $view->e($en['provider_key']) ?></td>
-                                <td><?= $view->component('badge', ['type' => 'result', 'value' => $en['status'] === 'no_match' ? 'partial' : ($en['status'] === 'success' ? 'success' : 'failure')]) ?></td>
-                                <td class="small"><?= $view->e($en['provider_result'] ?? ($en['error_message'] ?? $en['status'])) ?></td>
+                                <td class="ts-mono small">
+                                    <?= $view->e($en['provider_key']) ?>
+                                    <?php if (!empty($en['is_historical'])): ?>
+                                        <span class="ts-pill ts-status-closed ms-1">Historical — retired</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td><?= $view->component('badge', ['type' => 'result', 'value' => in_array($en['status'], ['no_match', 'not_found'], true) ? 'partial' : (in_array($en['status'], ['success', 'match'], true) ? 'success' : 'failure')]) ?></td>
+                                <td class="small">
+                                    <?= $view->e($en['provider_result'] ?? ($en['error_message'] ?? $en['status'])) ?>
+                                    <?php if (!empty($en['attribution_text'])): ?>
+                                        <div class="ts-subtle ts-fs-xs"><?= $view->e($en['attribution_text']) ?></div>
+                                    <?php endif; ?>
+                                </td>
                                 <td class="ts-num small ts-subtle"><?= $view->e($view->formatTime($en['fetched_at'], $auth->organizationTimezone)) ?></td>
                             </tr>
                         <?php endforeach; ?>
