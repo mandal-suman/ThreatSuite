@@ -27,6 +27,7 @@
             <select id="impFormat" name="format" class="form-select form-select-sm">
                 <option value="csv" <?= $format === 'csv' ? 'selected' : '' ?>>CSV (header: indicator_type,value,...)</option>
                 <option value="json" <?= $format === 'json' ? 'selected' : '' ?>>JSON array</option>
+                <option value="stix21" <?= $format === 'stix21' ? 'selected' : '' ?>>STIX 2.1 Bundle (supported subset)</option>
             </select>
         </div>
         <div class="col-md-3">
