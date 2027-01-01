@@ -75,11 +75,11 @@ class CaseRepository
     {
         return $this->db->fetchOne(
             'SELECT c.*,
-                    lead.full_name AS lead_analyst_name,
+                    lead_user.full_name AS lead_analyst_name,
                     creator.full_name AS creator_name,
                     closer.full_name AS closer_name
              FROM cases c
-             LEFT JOIN users lead ON lead.id = c.lead_analyst_id
+             LEFT JOIN users lead_user ON lead_user.id = c.lead_analyst_id
              LEFT JOIN users creator ON creator.id = c.created_by
              LEFT JOIN users closer ON closer.id = c.closed_by
              WHERE c.id = ? AND c.organization_id = ?
@@ -147,10 +147,10 @@ class CaseRepository
         $total = (int) ($countRow['cnt'] ?? 0);
 
         $sql = "SELECT c.*,
-                       lead.full_name AS lead_analyst_name,
+                       lead_user.full_name AS lead_analyst_name,
                        (SELECT COUNT(*) FROM artifacts a WHERE a.case_id = c.id AND a.organization_id = c.organization_id AND a.deleted_at IS NULL) AS artifact_count
                 FROM cases c
-                LEFT JOIN users lead ON lead.id = c.lead_analyst_id
+                LEFT JOIN users lead_user ON lead_user.id = c.lead_analyst_id
                 WHERE {$whereSql}
                 ORDER BY c.updated_at DESC, c.id DESC
                 LIMIT ? OFFSET ?";
