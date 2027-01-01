@@ -23,7 +23,7 @@ final class RetentionService
         $cutoff = gmdate('Y-m-d H:i:s', time() - ($days * 86400));
 
         $eligible = $this->db->fetchAll(
-            'SELECT id, artifact_uid, case_id, original_filename, size_bytes, ingested_at
+            'SELECT id, artifact_uid, case_id, original_filename, file_size, ingested_at
              FROM artifacts
              WHERE organization_id = ? AND deleted_at IS NULL AND legal_hold = 0 AND ingested_at < ?
              ORDER BY ingested_at ASC LIMIT ?',
