@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ThreatSuite\Modules\LogSleuth;
 
 use ThreatSuite\Contracts\IocSightingDto;
+use ThreatSuite\Contracts\RelationshipDto;
 use ThreatSuite\Core\Config;
 use ThreatSuite\Core\Exceptions\NotFoundException;
 use ThreatSuite\Core\Exceptions\ValidationException;
@@ -16,9 +17,11 @@ use ThreatSuite\Modules\Correlations\CorrelationService;
 use ThreatSuite\Modules\EnvelopeX\EnvelopeXRepository;
 use ThreatSuite\Modules\Evidence\EvidenceRepository;
 use ThreatSuite\Modules\Evidence\EvidenceVaultService;
+use ThreatSuite\Modules\Findings\WorkbenchEmitter;
 use ThreatSuite\Modules\IOCVault\IocVaultService;
 use ThreatSuite\Modules\Rbac\AuthContext;
 use ThreatSuite\Modules\Rbac\RbacService;
+use ThreatSuite\Modules\Rules\RuleRegistry;
 
 class LogSleuthService
 {
@@ -34,7 +37,8 @@ class LogSleuthService
         private readonly CorrelationService $correlations,
         private readonly RbacService $rbac,
         private readonly AuditService $audit,
-        private readonly Config $config
+        private readonly Config $config,
+        private readonly ?WorkbenchEmitter $emitter = null
     ) {
     }
 
@@ -116,6 +120,52 @@ class LogSleuthService
             $corrInputs[] = ['type' => $s->indicatorType, 'value' => $s->originalValue, 'context' => $s->fieldContext];
         }
         $this->correlations->correlateCaseIndicators($ctx, $caseId, $artifactId, 'logsleuth', $corrInputs, $request);
+
+        // Emit unified analysis_run, platform_findings, and platform_relationships
+        if ($this->emitter !== null) {
+            $run = $this->emitter->startRun($orgId, $caseId, $artifactId, 'logsleuth', $result->parserVersion, RuleRegistry::RULESET_VERSION, $ctx->userId, 'user', $request->requestId());
+            $runStatus = $result->status === 'failed' ? 'failed' : (((int) ($data['skipped_lines'] ?? 0)) > 0 ? 'partial' : 'succeeded');
+            foreach ((array) ($data['detections'] ?? []) as $det) {
+                if (!is_array($det)) {
+                    continue;
+                }
+                $detRule = (string) ($det['rule_id'] ?? $det['type'] ?? 'LS-RULE');
+                $detTitle = (string) ($det['title'] ?? $det['rule_name'] ?? 'LogSleuth rule detection');
+                $detSummary = (string) ($det['explanation'] ?? $det['summary'] ?? 'Transparent rule threshold matched.');
+                $detSev = strtolower((string) ($det['severity'] ?? 'medium'));
+                $sampleLine = isset($det['sample_lines'][0]) ? (string) $det['sample_lines'][0] : null;
+                $this->emitter->emitSimpleFinding(
+                    $orgId, $caseId, $artifactId, $run['id'],
+                    'logsleuth', 'rule', $detRule, $detTitle, $detSummary,
+                    in_array($detSev, ['informational', 'low', 'medium', 'high', 'critical'], true) ? $detSev : 'medium',
+                    null, $detRule, RuleRegistry::RULESET_VERSION,
+                    isset($det['key']) ? (string) $det['key'] : null,
+                    isset($det['key']) ? (string) $det['key'] : null,
+                    $sampleLine !== null ? 'line' : null,
+                    $sampleLine,
+                    'Automated log rule detection; verify context against NAT, health checks, and legitimate automation.',
+                    $det
+                );
+            }
+            foreach (array_slice($result->sightings, 0, 50) as $s) {
+                $this->emitter->link(new RelationshipDto(
+                    $orgId, $caseId,
+                    'artifact', (string) $artifact['artifact_uid'],
+                    $s->indicatorType, $s->normalizedValue,
+                    RelationshipDto::TYPE_OBSERVED_IN,
+                    'logsleuth',
+                    'Observed in log artifact (' . $s->fieldContext . ')',
+                    $artifactId
+                ));
+            }
+            $this->emitter->finishRun(
+                $run['id'], $runStatus,
+                (int) ($data['total_lines'] ?? 0),
+                (int) ($data['parsed_lines'] ?? 0),
+                (int) ($data['skipped_lines'] ?? 0),
+                $result->durationMs
+            );
+        }
 
         $this->caseRepo->recordEvent($caseId, $orgId, $ctx->userId, 'logsleuth.analyzed', "LogSleuth parsed {$artifact['original_filename']} ({$data['parsed_lines']}/{$data['total_lines']} lines)", [
             'analysis_uid' => $analysisUid,
