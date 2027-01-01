@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace ThreatSuite\Modules\IOCVault;
 
+use ThreatSuite\Core\Database;
 use ThreatSuite\Core\Exceptions\NotFoundException;
 use ThreatSuite\Core\Exceptions\ValidationException;
 use ThreatSuite\Core\Request;
 use ThreatSuite\Core\Response;
 use ThreatSuite\Core\SessionManager;
 use ThreatSuite\Core\View;
+use ThreatSuite\Modules\Audit\AuditService;
 use ThreatSuite\Modules\Cases\CaseRepository;
 use ThreatSuite\Modules\Providers\ProviderRepository;
 use ThreatSuite\Modules\Rbac\AuthContext;
@@ -24,7 +26,9 @@ final class IocVaultController
         private readonly ProviderRepository $providers,
         private readonly RbacService $rbac,
         private readonly SessionManager $sessions,
-        private readonly View $view
+        private readonly View $view,
+        private readonly ?IocWatchlistService $watchlists = null,
+        private readonly ?Database $db = null
     ) {
     }
 
@@ -124,6 +128,67 @@ final class IocVaultController
         }
 
         try {
+            if ($format === 'stix21') {
+                $stixPreview = Stix21Converter::previewImport($rawPayload);
+                if ($action === 'commit') {
+                    $imported = 0;
+                    $updated = 0;
+                    foreach ($stixPreview['supported'] as $row) {
+                        $res = $this->service->createOrUpdateManual($ctx, [
+                            'indicator_type' => $row['indicator_type'],
+                            'value' => $row['original_value'],
+                            'threat_level' => 'medium',
+                            'confidence' => 50,
+                            'tlp' => $row['tlp'] ?? $defaultTlp,
+                            'tags' => implode(',', $row['labels'] ?? []),
+                            'source_provider' => 'stix21_import',
+                            'source_reference' => $row['stix_id'] ?? '',
+                            'analyst_notes' => 'Imported via STIX 2.1 bundle.',
+                        ], $request);
+                        if ($res['created']) {
+                            $imported++;
+                        } else {
+                            $updated++;
+                        }
+                    }
+                    $this->sessions->flash('success', sprintf('STIX 2.1 import committed: %d created, %d updated, %d unsupported, %d errors.', $imported, $updated, count($stixPreview['unsupported']), count($stixPreview['errors'])));
+                    return Response::redirect('/iocs');
+                }
+
+                $validRows = array_map(static fn (array $r): array => [
+                    'indicator_type' => $r['indicator_type'],
+                    'normalized_value' => $r['normalized_value'],
+                    'is_existing' => false,
+                    'threat_level' => 'medium',
+                    'tlp' => $r['tlp'],
+                    'first_seen_at' => (string) ($r['first_seen'] ?? gmdate('Y-m-d H:i:s')),
+                ], $stixPreview['supported']);
+                $rejectedRows = [];
+                foreach ($stixPreview['unsupported'] as $idx => $u) {
+                    $rejectedRows[] = ['row_num' => $idx + 1, 'raw' => $u['type'] . ' (' . $u['id'] . ')', 'reason' => $u['reason']];
+                }
+                foreach ($stixPreview['errors'] as $idx => $err) {
+                    $rejectedRows[] = ['row_num' => count($rejectedRows) + 1, 'raw' => 'error', 'reason' => $err];
+                }
+                $preview = [
+                    'total_rows' => count($validRows) + count($rejectedRows),
+                    'new_count' => count($validRows),
+                    'existing_duplicates' => 0,
+                    'valid_rows' => $validRows,
+                    'rejected_rows' => $rejectedRows,
+                ];
+                return Response::html($this->view->render('iocs/import', [
+                    'pageTitle' => 'STIX 2.1 Import Preview — IOCVault',
+                    'breadcrumbs' => [['label' => 'IOCVault', 'url' => '/iocs'], ['label' => 'Bulk Import', 'url' => '/iocs/import']],
+                    'preview' => $preview,
+                    'format' => $format,
+                    'defaultTlp' => $defaultTlp,
+                    'rawPayload' => $rawPayload,
+                    'error' => null,
+                    'success' => null,
+                ]));
+            }
+
             if ($action === 'commit') {
                 $res = $this->service->commitImport($ctx, $format, $rawPayload, $defaultTlp, $request);
                 $this->sessions->flash(
@@ -167,7 +232,7 @@ final class IocVaultController
     public function export(Request $request, AuthContext $ctx): Response
     {
         $format = strtolower((string) $request->query('format', 'csv'));
-        if (!in_array($format, ['csv', 'json'], true)) {
+        if (!in_array($format, ['csv', 'json', 'stix21'], true)) {
             $format = 'csv';
         }
         $includeRed = ((string) $request->query('include_tlp_red', '0')) === '1';
@@ -178,13 +243,95 @@ final class IocVaultController
             'disposition' => trim((string) $request->query('disposition', '')),
         ];
 
-        $payload = $this->service->exportForOrg($ctx, $filters, $format, $includeRed, $request);
         $stamp = gmdate('Ymd-His');
+        if ($format === 'stix21') {
+            $this->rbac->requirePermission($ctx, 'iocs.export', $request, 'ioc_export');
+            $rows = $this->repo->searchForOrg((int) $ctx->organizationId, $filters, 500, 0)['items'];
+            if (!$includeRed) {
+                $rows = array_values(array_filter($rows, static fn (array $r): bool => strtoupper((string) ($r['tlp'] ?? '')) !== 'TLP:RED'));
+            }
+            $bundle = Stix21Converter::exportBundle($rows);
+            return Response::textDownload(
+                json_encode($bundle, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+                "threatsuite-iocs-{$stamp}.stix.json",
+                'application/json; charset=UTF-8'
+            );
+        }
+
+        $payload = $this->service->exportForOrg($ctx, $filters, $format, $includeRed, $request);
         return Response::textDownload(
             $payload,
             "threatsuite-iocs-{$stamp}.{$format}",
             $format === 'csv' ? 'text/csv; charset=UTF-8' : 'application/json; charset=UTF-8'
         );
+    }
+
+    public function watchlists(Request $request, AuthContext $ctx): Response
+    {
+        $this->rbac->requirePermission($ctx, 'iocs.read', $request, 'ioc_watchlist');
+        $orgId = (int) $ctx->organizationId;
+        $watchlistRows = $this->db !== null ? $this->db->fetchAll('SELECT * FROM ioc_watchlists WHERE organization_id = ? ORDER BY expires_at ASC LIMIT 100', [$orgId]) : [];
+        $allowlistRows = $this->db !== null ? $this->db->fetchAll('SELECT * FROM ioc_allowlists WHERE organization_id = ? ORDER BY expires_at ASC LIMIT 100', [$orgId]) : [];
+
+        return Response::html($this->view->render('iocs/watchlists', [
+            'pageTitle' => 'IOC Watchlists & Allowlists',
+            'breadcrumbs' => [['label' => 'IOCVault', 'url' => '/iocs'], ['label' => 'Watchlists & Allowlists', 'url' => '/iocs/watchlists']],
+            'watchlists' => $watchlistRows,
+            'allowlists' => $allowlistRows,
+            'success' => $this->sessions->flash('success'),
+            'error' => $this->sessions->flash('error'),
+        ]));
+    }
+
+    public function addWatchlist(Request $request, AuthContext $ctx): Response
+    {
+        $this->rbac->requirePermission($ctx, 'iocs.create', $request, 'ioc_watchlist');
+        if ($this->watchlists === null) {
+            return Response::redirect('/iocs/watchlists');
+        }
+        try {
+            $this->watchlists->add(
+                (int) $ctx->organizationId,
+                (string) $request->post('indicator_type', 'domain'),
+                (string) $request->post('value', ''),
+                (string) $request->post('label', ''),
+                (string) $request->post('reason', ''),
+                (string) $request->post('expires_at', gmdate('Y-m-d', time() + 30 * 86400)),
+                $ctx->userId
+            );
+            $this->sessions->flash('success', 'Watchlist entry added (monitors local ThreatSuite sightings only).');
+        } catch (ValidationException $e) {
+            $this->sessions->flash('error', $e->getMessage());
+        }
+        return Response::redirect('/iocs/watchlists');
+    }
+
+    public function addAllowlist(Request $request, AuthContext $ctx): Response
+    {
+        $this->rbac->requirePermission($ctx, 'iocs.update', $request, 'ioc_allowlist');
+        if ($this->db === null) {
+            return Response::redirect('/iocs/watchlists');
+        }
+        try {
+            $norm = IocNormalizer::normalize((string) $request->post('indicator_type', 'domain'), (string) $request->post('value', ''));
+            $reason = trim((string) $request->post('reason', ''));
+            if (strlen($reason) < 5) {
+                throw new ValidationException('Allowlist reason must be at least 5 characters.');
+            }
+            $expTs = strtotime((string) $request->post('expires_at', '') . ' UTC');
+            if ($expTs === false || $expTs <= time()) {
+                throw new ValidationException('Allowlist expiry must be a future UTC date.');
+            }
+            $this->db->execute(
+                'INSERT INTO ioc_allowlists (allowlist_uid, organization_id, indicator_type, normalized_value, reason, created_by, expires_at, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                [AuditService::uuidV4(), (int) $ctx->organizationId, $norm['type'], $norm['normalized'], mb_substr($reason, 0, 500), $ctx->userId, gmdate('Y-m-d H:i:s', $expTs), gmdate('Y-m-d H:i:s')]
+            );
+            $this->sessions->flash('success', 'Expiring allowlist entry added.');
+        } catch (ValidationException $e) {
+            $this->sessions->flash('error', $e->getMessage());
+        }
+        return Response::redirect('/iocs/watchlists');
     }
 
     /** @param array<string, string> $params */
@@ -202,7 +349,7 @@ final class IocVaultController
         $enrichments = $this->providers->listForIndicator($orgId, (string) $ioc['indicator_type'], (string) $ioc['normalized_value'], 20);
         $allProviders = $this->providers->listForOrg($orgId);
         $matchingProviders = array_values(array_filter($allProviders, static function (array $p) use ($ioc): bool {
-            if (((int) $p['enabled']) !== 1) {
+            if (((int) $p['enabled']) !== 1 || (($p['lifecycle_state'] ?? 'active') !== 'active')) {
                 return false;
             }
             $def = \ThreatSuite\Modules\Providers\ProviderRegistry::definitions()[$p['provider_key']] ?? null;
@@ -219,6 +366,7 @@ final class IocVaultController
             'sightings' => $sightings,
             'enrichments' => $enrichments,
             'matchingProviders' => $matchingProviders,
+            'hasApprovedIpReputation' => $this->providers->hasApprovedIpReputationProvider($orgId),
             'success' => $this->sessions->flash('success'),
             'error' => $this->sessions->flash('error'),
         ]));
