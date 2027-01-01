@@ -1,0 +1,22 @@
+name: ThreatSuite CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: curl, exif, fileinfo, gd, intl, json, mbstring, openssl, pdo_mysql, sodium, zip
+      - run: composer validate --strict
+      - run: composer install --no-interaction --prefer-dist
+      - name: PHP Syntax Lint
+        run: find src tests bin -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: PHPUnit Suite
+        run: ./vendor/bin/phpunit
