@@ -111,6 +111,50 @@ class LogSleuthRepository
     }
 
     /**
+     * Build a multi-file chronological timeline across all log artifacts in a case.
+     * Flags clock_skew_warning whenever a record's UTC timestamp moves backward relative
+     * to the prior line in the SAME source artifact without rewriting source timestamps.
+     *
+     * @return array{events: list<array<string, mixed>>, clock_skew_count: int, artifact_count: int}
+     */
+    public function buildCaseMultiFileTimeline(int $organizationId, int $caseId, int $limit = 300): array
+    {
+        $rows = $this->db->fetchAll(
+            'SELECT e.*, a.original_filename
+             FROM logsleuth_events e
+             INNER JOIN artifacts a ON a.id = e.artifact_id AND a.organization_id = e.organization_id
+             WHERE e.organization_id = ? AND e.case_id = ?
+             ORDER BY e.occurred_at_utc ASC, e.artifact_id ASC, e.line_number ASC
+             LIMIT ?',
+            [$organizationId, $caseId, max(1, min(1000, $limit))]
+        );
+
+        $lastLineByArtifact = [];
+        $artifactsSeen = [];
+        $skewCount = 0;
+
+        foreach ($rows as &$row) {
+            $artId = (int) $row['artifact_id'];
+            $artifactsSeen[$artId] = true;
+            $lineNo = (int) $row['line_number'];
+            $prevLine = $lastLineByArtifact[$artId] ?? null;
+            $isSkew = $prevLine !== null && $lineNo < $prevLine;
+            $row['clock_skew_warning'] = $isSkew;
+            if ($isSkew) {
+                $skewCount++;
+            }
+            $lastLineByArtifact[$artId] = $lineNo;
+        }
+        unset($row);
+
+        return [
+            'events' => $rows,
+            'clock_skew_count' => $skewCount,
+            'artifact_count' => count($artifactsSeen),
+        ];
+    }
+
+    /**
      * Filter parsed log events with bounded regex support (LS-06, LS-07).
      *
      * @param array<string, string> $filters
