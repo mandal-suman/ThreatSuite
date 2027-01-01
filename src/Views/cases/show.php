@@ -41,13 +41,17 @@ $manifestBtn = $auth->hasPermission('artifacts.view')
 <ul class="nav nav-tabs mb-4" role="tablist">
     <?php foreach ([
         'overview' => 'Overview',
-        'evidence' => 'Evidence Vault (' . count($artifacts) . ')',
+        'evidence' => 'Evidence (' . count($artifacts) . ')',
+        'findings' => 'Findings (' . count($caseFindings ?? []) . ')',
         'iocs' => 'IOCs (' . count($caseIocs) . ')',
         'correlations' => 'Correlations (' . count($caseCorrelations) . ')',
+        'relationships' => 'Relationships (' . count($caseRelations ?? []) . ')',
+        'tasks' => 'Tasks (' . count($caseTasks ?? []) . ')',
+        'links' => 'Linked Cases (' . count($linkedCases ?? []) . ')',
         'reports' => 'Reports (' . count($caseReports) . ')',
         'notes' => 'Notes (' . count($notes) . ')',
         'timeline' => 'Timeline',
-        'access' => 'Access & Assignment',
+        'access' => 'Access',
     ] as $tabKey => $tabLabel): ?>
         <li class="nav-item">
             <a class="nav-link <?= $activeTab === $tabKey ? 'active' : '' ?>" href="/cases/<?= $caseId ?>?tab=<?= $tabKey ?>"><?= $view->e($tabLabel) ?></a>
@@ -63,7 +67,13 @@ $manifestBtn = $auth->hasPermission('artifacts.view')
                 <p class="mb-0 ts-pre-wrap"><?= $view->e($currentCase['summary']) ?></p>
                 <?php if ($currentCase['status'] === 'closed' && !empty($currentCase['closure_summary'])): ?>
                     <hr class="my-3">
-                    <div class="small fw-semibold mb-1">Closure Summary (<?= $view->e($currentCase['closer_name'] ?? 'Unknown') ?> · <?= $view->e($view->formatTime((string) $currentCase['closed_at'], $auth->organizationTimezone)) ?>)</div>
+                    <div class="small fw-semibold mb-1">
+                        Closure Summary
+                        <?php if (!empty($currentCase['closure_code']) && isset($closureCodes[$currentCase['closure_code']])): ?>
+                            <span class="ts-pill ts-status-closed ms-1"><?= $view->e($closureCodes[$currentCase['closure_code']]) ?></span>
+                        <?php endif; ?>
+                        (<?= $view->e($currentCase['closer_name'] ?? 'Unknown') ?> · <?= $view->e($view->formatTime((string) $currentCase['closed_at'], $auth->organizationTimezone)) ?>)
+                    </div>
                     <p class="mb-0 small ts-muted ts-pre-wrap"><?= $view->e($currentCase['closure_summary']) ?></p>
                 <?php endif; ?>
             </div>
@@ -83,10 +93,24 @@ $manifestBtn = $auth->hasPermission('artifacts.view')
                                 <?php endforeach; ?>
                             </select>
                         </div>
+                        <div class="mb-2">
+                            <label for="closureCode" class="form-label">Closure Outcome Code</label>
+                            <select id="closureCode" name="closure_code" class="form-select form-select-sm">
+                                <option value="">— Select outcome (optional) —</option>
+                                <?php foreach (($closureCodes ?? []) as $ccKey => $ccLabel): ?>
+                                    <option value="<?= $view->e($ccKey) ?>" <?= (($currentCase['closure_code'] ?? '') === $ccKey) ? 'selected' : '' ?>><?= $view->e($ccLabel) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
                         <div class="mb-3">
                             <label for="closureSummary" class="form-label">Closure Summary <span class="ts-subtle">(Required when closing)</span></label>
                             <textarea id="closureSummary" name="closure_summary" rows="2" class="form-control form-control-sm" placeholder="Outcome and findings summary..."><?= $view->e($currentCase['closure_summary'] ?? '') ?></textarea>
                         </div>
+                        <?php if (!empty($incompleteHighTasks)): ?>
+                            <div class="alert alert-warning py-1 px-2 small mb-2">
+                                <?= (int) $incompleteHighTasks ?> high/critical task(s) remain incomplete.
+                            </div>
+                        <?php endif; ?>
                         <button type="submit" class="btn btn-primary btn-sm w-100 justify-content-center">Update Status</button>
                     </form>
                 </div>
@@ -175,6 +199,180 @@ $manifestBtn = $auth->hasPermission('artifacts.view')
                         <td class="text-end">
                             <a href="/evidence/<?= $view->e($a['artifact_uid']) ?>" class="btn btn-secondary btn-sm">Inspect</a>
                         </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
+<?php elseif ($activeTab === 'findings'): ?>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="small ts-muted">Unified provenance-backed findings linked to this case.</div>
+        <a href="/findings?case_id=<?= $caseId ?>" class="btn btn-secondary btn-sm">Open in Findings Workbench</a>
+    </div>
+    <?php if (empty($caseFindings)): ?>
+        <?= $view->component('empty_state', ['title' => 'No unified findings recorded for this case yet', 'message' => 'Run workbench analyses to emit structured findings with provenance and separate confidence.', 'icon' => 'shield-alert']) ?>
+    <?php else: ?>
+        <div class="ts-table-wrap">
+            <table class="ts-table">
+                <thead><tr><th>Finding</th><th>Module / Kind</th><th>Severity</th><th>Confidence</th><th>Disposition</th></tr></thead>
+                <tbody>
+                <?php foreach ($caseFindings as $cf): ?>
+                    <tr>
+                        <td><a href="/findings/<?= $view->e($cf['finding_uid']) ?>" class="fw-semibold text-decoration-none"><?= $view->e($cf['title']) ?></a><div class="small ts-subtle ts-mono"><?= $view->e($cf['finding_type']) ?></div></td>
+                        <td class="small"><?= $view->e($cf['source_module']) ?> · <?= $view->e($cf['source_kind']) ?></td>
+                        <td><?= $view->component('badge', ['type' => 'severity', 'value' => (string) $cf['severity']]) ?></td>
+                        <td class="ts-num small"><?= $cf['confidence'] !== null ? ((int) $cf['confidence'] . '%') : '—' ?></td>
+                        <td class="small"><?= $view->e(ucwords(str_replace('_', ' ', (string) $cf['current_disposition']))) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
+<?php elseif ($activeTab === 'relationships'): ?>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="small ts-muted">Evidence-backed relationships for this case. Shared indicators do not prove common attribution.</div>
+        <a href="/relationships?case_id=<?= $caseId ?>" class="btn btn-secondary btn-sm">Open Relationship Explorer</a>
+    </div>
+    <?php if (empty($caseRelations)): ?>
+        <?= $view->component('empty_state', ['title' => 'No relationships recorded for this case yet', 'message' => 'Edges appear as artifacts, IOCs, findings, and enrichments link entities together.', 'icon' => 'network']) ?>
+    <?php else: ?>
+        <div class="ts-table-wrap">
+            <table class="ts-table">
+                <thead><tr><th>Source</th><th>Relation</th><th>Target</th><th>Origin</th><th>Explanation</th></tr></thead>
+                <tbody>
+                <?php foreach ($caseRelations as $rel): ?>
+                    <tr>
+                        <td class="small ts-mono"><?= $view->e($rel['source_type']) ?>:<?= $view->e($rel['source_id']) ?></td>
+                        <td><span class="ts-pill ts-status-investigating"><?= $view->e($rel['relationship_type']) ?></span></td>
+                        <td class="small ts-mono"><?= $view->e($rel['target_type']) ?>:<?= $view->e($rel['target_id']) ?></td>
+                        <td class="small"><?= $view->e($rel['origin_module']) ?></td>
+                        <td class="small ts-muted"><?= $view->e($rel['explanation']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
+<?php elseif ($activeTab === 'tasks'): ?>
+    <?php if ($auth->hasPermission('cases.update')): ?>
+        <div class="row g-3 mb-4">
+            <div class="col-lg-8">
+                <form method="post" action="/cases/<?= $caseId ?>/tasks" class="ts-card h-100" data-ts-submit-lock="1">
+                    <?= $view->csrfField() ?>
+                    <div class="ts-card-header"><h2 class="ts-card-title">Add Investigation Task</h2></div>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-5"><label class="form-label">Title</label><input type="text" name="title" class="form-control form-control-sm" required minlength="3" maxlength="200"></div>
+                        <div class="col-md-3"><label class="form-label">Category</label><input type="text" name="task_category" class="form-control form-control-sm" value="investigation"></div>
+                        <div class="col-md-2"><label class="form-label">Priority</label><select name="priority" class="form-select form-select-sm"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="critical">Critical</option></select></div>
+                        <div class="col-md-2"><button type="submit" class="btn btn-primary btn-sm w-100 justify-content-center">Add Task</button></div>
+                        <div class="col-md-6"><label class="form-label">Instructions (Optional)</label><input type="text" name="instructions" class="form-control form-control-sm" maxlength="1000"></div>
+                        <div class="col-md-3"><label class="form-label">Assignee</label><select name="assignee_user_id" class="form-select form-select-sm"><option value="">Unassigned</option><?php foreach ($analysts as $an): ?><option value="<?= (int) $an['id'] ?>"><?= $view->e($an['full_name']) ?></option><?php endforeach; ?></select></div>
+                        <div class="col-md-3"><label class="form-label">Due (UTC)</label><input type="date" name="due_at" class="form-control form-control-sm"></div>
+                    </div>
+                </form>
+            </div>
+            <div class="col-lg-4">
+                <form method="post" action="/cases/<?= $caseId ?>/tasks/template" class="ts-card h-100" data-ts-submit-lock="1">
+                    <?= $view->csrfField() ?>
+                    <div class="ts-card-header"><h2 class="ts-card-title">Apply Checklist Template</h2></div>
+                    <select name="template_key" class="form-select form-select-sm mb-2">
+                        <?php foreach (($taskTemplates ?? []) as $tpl): ?>
+                            <option value="<?= $view->e($tpl) ?>"><?= $view->e(ucwords(str_replace('_', ' ', $tpl))) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button type="submit" class="btn btn-secondary btn-sm w-100 justify-content-center">Add Template Tasks</button>
+                    <div class="small ts-subtle mt-2">Templates guide triage steps; they do not assert a step succeeded.</div>
+                </form>
+            </div>
+        </div>
+    <?php endif; ?>
+    <?php if (empty($caseTasks)): ?>
+        <?= $view->component('empty_state', ['title' => 'No tasks yet', 'message' => 'Add a custom task or apply a guided investigation checklist template.', 'icon' => 'check-square']) ?>
+    <?php else: ?>
+        <div class="ts-table-wrap">
+            <table class="ts-table">
+                <thead><tr><th>Task</th><th>Priority</th><th>Assignee</th><th>Status</th><th class="text-end">Update</th></tr></thead>
+                <tbody>
+                <?php foreach ($caseTasks as $t): ?>
+                    <tr>
+                        <td>
+                            <div class="fw-semibold small"><?= $view->e($t['title']) ?></div>
+                            <?php if (!empty($t['instructions'])): ?><div class="small ts-subtle"><?= $view->e($t['instructions']) ?></div><?php endif; ?>
+                        </td>
+                        <td><?= $view->component('badge', ['type' => 'severity', 'value' => (string) $t['priority']]) ?></td>
+                        <td class="small"><?= $view->e($t['assignee_name'] ?? 'Unassigned') ?></td>
+                        <td><span class="ts-pill ts-status-open"><?= $view->e(ucwords(str_replace('_', ' ', (string) $t['status']))) ?></span></td>
+                        <td class="text-end">
+                            <?php if ($auth->hasPermission('cases.update')): ?>
+                                <form method="post" action="/cases/<?= $caseId ?>/tasks/<?= $view->e($t['task_uid']) ?>/status" class="d-inline-flex gap-1">
+                                    <?= $view->csrfField() ?>
+                                    <select name="status" class="form-select form-select-sm ts-select-auto" aria-label="Task status">
+                                        <?php foreach (['todo', 'in_progress', 'blocked', 'completed', 'cancelled'] as $ts): ?>
+                                            <option value="<?= $ts ?>" <?= ($t['status'] === $ts) ? 'selected' : '' ?>><?= ucwords(str_replace('_', ' ', $ts)) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <button type="submit" class="btn btn-secondary btn-sm">Save</button>
+                                </form>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
+<?php elseif ($activeTab === 'links'): ?>
+    <?php if ($auth->hasPermission('cases.update')): ?>
+        <form method="post" action="/cases/<?= $caseId ?>/links" class="ts-card mb-4" data-ts-submit-lock="1">
+            <?= $view->csrfField() ?>
+            <div class="ts-card-header"><h2 class="ts-card-title">Link Related Case</h2></div>
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label">Target Case</label>
+                    <select name="target_case_id" class="form-select form-select-sm" required>
+                        <?php foreach (($orgCases ?? []) as $oc): if ((int) $oc['id'] === $caseId) continue; ?>
+                            <option value="<?= (int) $oc['id'] ?>"><?= $view->e($oc['case_key']) ?> — <?= $view->e($oc['title']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Relation Type</label>
+                    <select name="relation_type" class="form-select form-select-sm">
+                        <?php foreach (['same_ioc', 'same_sender_infra', 'same_artifact_hash', 'analyst_linked', 'possible_campaign'] as $rt): ?>
+                            <option value="<?= $rt ?>"><?= ucwords(str_replace('_', ' ', $rt)) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Explanation</label>
+                    <input type="text" name="explanation" class="form-control form-control-sm" required minlength="5" placeholder="Evidence basis for link">
+                </div>
+                <div class="col-md-2">
+                    <div class="form-check mb-1"><input type="checkbox" class="form-check-input" name="analyst_confirmed" value="1" id="chkConfirmLink"><label class="form-check-label small" for="chkConfirmLink">Confirmed</label></div>
+                    <button type="submit" class="btn btn-primary btn-sm w-100 justify-content-center">Link Case</button>
+                </div>
+            </div>
+        </form>
+    <?php endif; ?>
+    <?php if (empty($linkedCases)): ?>
+        <?= $view->component('empty_state', ['title' => 'No linked cases', 'message' => 'Linking preserves separate evidence chains; cases are never merged automatically.', 'icon' => 'link-2']) ?>
+    <?php else: ?>
+        <div class="ts-table-wrap">
+            <table class="ts-table">
+                <thead><tr><th>Related Case</th><th>Relation</th><th>Explanation</th><th>Confirmed</th></tr></thead>
+                <tbody>
+                <?php foreach ($linkedCases as $lk): ?>
+                    <tr>
+                        <td><a href="/cases/<?= (int) ((int) $lk['source_case_id'] === $caseId ? $lk['target_case_id'] : $lk['source_case_id']) ?>" class="ts-mono fw-semibold"><?= $view->e($lk['related_case_key']) ?></a> <span class="small ts-muted"><?= $view->e($lk['related_case_title']) ?></span></td>
+                        <td><span class="ts-pill ts-status-investigating"><?= $view->e($lk['relation_type']) ?></span></td>
+                        <td class="small"><?= $view->e($lk['explanation']) ?></td>
+                        <td class="small"><?= (int) $lk['analyst_confirmed'] === 1 ? 'Analyst confirmed' : 'Heuristic' ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
