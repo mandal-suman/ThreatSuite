@@ -413,7 +413,9 @@ final class App
 
         $router->post('/enrichment/lookup', $wrap(static fn (Request $r, AuthContext $c) => $providerController->enrichIndicator($r, $c)));
         $router->get('/admin/providers', $wrap(static fn (Request $r, AuthContext $c) => $providerController->adminIndex($r, $c)));
+        $router->post('/admin/providers/purge-deprecated-credentials', $wrap(static fn (Request $r, AuthContext $c) => $providerController->purgeDeprecated($r, $c)));
         $router->post('/admin/providers/{key}/configure', $wrap(static fn (Request $r, AuthContext $c, array $p) => $providerController->configure($r, $c, $p)));
+        $router->post('/admin/providers/{key}/review-terms', $wrap(static fn (Request $r, AuthContext $c, array $p) => $providerController->approveTerms($r, $c, $p)));
         $router->post('/admin/providers/{key}/revoke', $wrap(static fn (Request $r, AuthContext $c, array $p) => $providerController->revoke($r, $c, $p)));
         $router->post('/admin/providers/{key}/test', $wrap(static fn (Request $r, AuthContext $c, array $p) => $providerController->test($r, $c, $p)));
 
