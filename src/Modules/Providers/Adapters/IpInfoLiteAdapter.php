@@ -7,9 +7,21 @@ namespace ThreatSuite\Modules\Providers\Adapters;
 use ThreatSuite\Contracts\NormalizedEnrichmentResult;
 use ThreatSuite\Contracts\ProviderAdapterInterface;
 use ThreatSuite\Contracts\ProviderError;
+use ThreatSuite\Modules\URLScope\SsrfGuard;
 
+/**
+ * IPinfo Lite API adapter — country, continent, and basic ASN context only (CC BY-SA 4.0).
+ * Not an abuse reputation verdict. Rejects private, loopback, link-local, multicast, and IPv4-mapped non-global IPs.
+ */
 final class IpInfoLiteAdapter implements ProviderAdapterInterface
 {
+    public const ADAPTER_VERSION = '2.0.0';
+    public const BASE_URL = 'https://api.ipinfo.io/lite/';
+    public const ALLOWED_HOSTS = ['api.ipinfo.io'];
+    public const ATTRIBUTION = 'IP address data powered by IPinfo Lite (https://ipinfo.io/lite, CC BY-SA 4.0).';
+    public const TERMS_URL = 'https://ipinfo.io/lite';
+    public const LIMITATION_NOTE = 'Provides country/continent/ASN network context only; does not represent abuse reputation.';
+
     public function __construct(private readonly HttpTransport $http)
     {
     }
@@ -40,33 +52,119 @@ final class IpInfoLiteAdapter implements ProviderAdapterInterface
         $token = (string) ($context['api_key'] ?? '');
         $ttl = (int) ($context['cache_ttl_seconds'] ?? 86400);
         $now = gmdate('Y-m-d H:i:s');
+        $cacheKey = NormalizedEnrichmentResult::buildCacheKey($this->providerKey(), self::ADAPTER_VERSION, $indicatorType, $normalizedIndicator);
+
+        if (!self::isPublicGlobalIp($normalizedIndicator)) {
+            return new NormalizedEnrichmentResult(
+                $orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn',
+                NormalizedEnrichmentResult::STATUS_BLOCKED_SENSITIVE,
+                termsProfile: 'cc_by_sa_4_0_with_attribution',
+                error: new ProviderError(ProviderError::SENSITIVE_DATA_BLOCKED, 'Private, loopback, link-local, multicast, or non-global IP blocked from external lookup.', $now),
+                adapterVersion: self::ADAPTER_VERSION,
+                attributionText: self::ATTRIBUTION,
+                termsUrl: self::TERMS_URL,
+                cacheKey: $cacheKey
+            );
+        }
 
         if ($token === '') {
-            return new NormalizedEnrichmentResult($orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn', 'error', termsProfile: 'commercial_review_required', error: new ProviderError(ProviderError::AUTH_FAILED, 'IPinfo Lite API token is not configured.', $now));
+            return new NormalizedEnrichmentResult(
+                $orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn',
+                NormalizedEnrichmentResult::STATUS_AUTH_ERROR,
+                termsProfile: 'cc_by_sa_4_0_with_attribution',
+                error: new ProviderError(ProviderError::AUTH_FAILED, 'IPinfo Lite API token is not configured.', $now),
+                adapterVersion: self::ADAPTER_VERSION,
+                attributionText: self::ATTRIBUTION,
+                termsUrl: self::TERMS_URL,
+                cacheKey: $cacheKey
+            );
         }
 
-        $url = 'https://api.ipinfo.io/lite/' . rawurlencode($normalizedIndicator);
+        // Token passed via query param per IPinfo Lite spec; never logged or returned in errors/metadata.
+        $url = self::BASE_URL . rawurlencode($normalizedIndicator) . '?token=' . rawurlencode($token);
         $resp = $this->http->request('GET', $url, [
-            'Authorization: Bearer ' . $token,
             'Accept: application/json',
-        ]);
+        ], null, 1, self::ALLOWED_HOSTS);
 
         if ($resp['timed_out']) {
-            return new NormalizedEnrichmentResult($orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn', 'timeout', termsProfile: 'commercial_review_required', error: new ProviderError(ProviderError::TIMEOUT, 'IPinfo Lite request timed out.', $now, true));
+            return new NormalizedEnrichmentResult(
+                $orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn',
+                NormalizedEnrichmentResult::STATUS_TIMEOUT,
+                termsProfile: 'cc_by_sa_4_0_with_attribution',
+                error: new ProviderError(ProviderError::TIMEOUT, 'IPinfo Lite request timed out.', $now, true),
+                adapterVersion: self::ADAPTER_VERSION,
+                attributionText: self::ATTRIBUTION,
+                termsUrl: self::TERMS_URL,
+                cacheKey: $cacheKey
+            );
         }
         if ($resp['status'] === 401 || $resp['status'] === 403) {
-            return new NormalizedEnrichmentResult($orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn', 'error', termsProfile: 'commercial_review_required', error: new ProviderError(ProviderError::AUTH_FAILED, 'IPinfo Lite token rejected.', $now));
+            return new NormalizedEnrichmentResult(
+                $orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn',
+                NormalizedEnrichmentResult::STATUS_AUTH_ERROR,
+                termsProfile: 'cc_by_sa_4_0_with_attribution',
+                error: new ProviderError(ProviderError::AUTH_FAILED, 'IPinfo Lite token rejected.', $now),
+                adapterVersion: self::ADAPTER_VERSION,
+                attributionText: self::ATTRIBUTION,
+                termsUrl: self::TERMS_URL,
+                cacheKey: $cacheKey
+            );
+        }
+        if ($resp['status'] === 404) {
+            return new NormalizedEnrichmentResult(
+                $orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn',
+                NormalizedEnrichmentResult::STATUS_NOT_FOUND,
+                providerResult: 'No IPinfo Lite record returned for this IP',
+                providerReference: $normalizedIndicator,
+                responseSummary: ['limitation' => self::LIMITATION_NOTE],
+                fetchedAtUtc: $now,
+                expiresAtUtc: gmdate('Y-m-d H:i:s', time() + 3600),
+                visibility: 'private_api_query',
+                termsProfile: 'cc_by_sa_4_0_with_attribution',
+                adapterVersion: self::ADAPTER_VERSION,
+                attributionText: self::ATTRIBUTION,
+                termsUrl: self::TERMS_URL,
+                cacheKey: $cacheKey
+            );
         }
         if ($resp['status'] === 429) {
-            return new NormalizedEnrichmentResult($orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn', 'rate_limited', termsProfile: 'commercial_review_required', error: new ProviderError(ProviderError::RATE_LIMITED, 'IPinfo Lite rate limit exceeded.', $now, true));
+            return new NormalizedEnrichmentResult(
+                $orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn',
+                NormalizedEnrichmentResult::STATUS_RATE_LIMITED,
+                termsProfile: 'cc_by_sa_4_0_with_attribution',
+                error: new ProviderError(ProviderError::RATE_LIMITED, 'IPinfo Lite rate limit exceeded.', $now, true),
+                adapterVersion: self::ADAPTER_VERSION,
+                attributionText: self::ATTRIBUTION,
+                termsUrl: self::TERMS_URL,
+                cacheKey: $cacheKey
+            );
         }
         if ($resp['status'] < 200 || $resp['status'] >= 300 || $resp['error'] !== null) {
-            return new NormalizedEnrichmentResult($orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn', 'error', termsProfile: 'commercial_review_required', error: new ProviderError(ProviderError::PROVIDER_UNAVAILABLE, 'IPinfo Lite unavailable (HTTP ' . $resp['status'] . ').', $now, true));
+            $safeErr = $resp['error'] !== null ? str_replace($token, '[REDACTED]', $resp['error']) : 'IPinfo Lite unavailable (HTTP ' . $resp['status'] . ').';
+            return new NormalizedEnrichmentResult(
+                $orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn',
+                NormalizedEnrichmentResult::STATUS_UNAVAILABLE,
+                termsProfile: 'cc_by_sa_4_0_with_attribution',
+                error: new ProviderError(ProviderError::PROVIDER_UNAVAILABLE, $safeErr, $now, true),
+                adapterVersion: self::ADAPTER_VERSION,
+                attributionText: self::ATTRIBUTION,
+                termsUrl: self::TERMS_URL,
+                cacheKey: $cacheKey
+            );
         }
 
         $decoded = json_decode($resp['body'], true);
         if (!is_array($decoded)) {
-            return new NormalizedEnrichmentResult($orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn', 'error', termsProfile: 'commercial_review_required', error: new ProviderError(ProviderError::UNKNOWN_PROVIDER_ERROR, 'Invalid IPinfo Lite JSON response.', $now));
+            return new NormalizedEnrichmentResult(
+                $orgId, $this->providerKey(), $indicatorType, $normalizedIndicator, 'ip_geo_asn',
+                NormalizedEnrichmentResult::STATUS_INVALID_RESPONSE,
+                termsProfile: 'cc_by_sa_4_0_with_attribution',
+                error: new ProviderError(ProviderError::INVALID_RESPONSE, 'Invalid IPinfo Lite JSON response.', $now),
+                adapterVersion: self::ADAPTER_VERSION,
+                attributionText: self::ATTRIBUTION,
+                termsUrl: self::TERMS_URL,
+                cacheKey: $cacheKey
+            );
         }
 
         $norm = $this->normalizeResponse($decoded, $indicatorType, $normalizedIndicator);
@@ -85,7 +183,11 @@ final class IpInfoLiteAdapter implements ProviderAdapterInterface
             fetchedAtUtc: $now,
             expiresAtUtc: gmdate('Y-m-d H:i:s', time() + $ttl),
             visibility: 'private_api_query',
-            termsProfile: 'commercial_review_required'
+            termsProfile: 'cc_by_sa_4_0_with_attribution',
+            adapterVersion: self::ADAPTER_VERSION,
+            attributionText: self::ATTRIBUTION,
+            termsUrl: self::TERMS_URL,
+            cacheKey: $cacheKey
         );
     }
 
@@ -100,14 +202,23 @@ final class IpInfoLiteAdapter implements ProviderAdapterInterface
             return false;
         }
         $res = $this->lookup('ipv4', '8.8.8.8', ['api_key' => $tenantConfig['api_key'], 'organization_id' => 0]);
-        return $res->status === 'success';
+        return $res->isPositiveMatch();
     }
 
     public function normalizeResponse(array $rawResponse, string $indicatorType, string $normalizedIndicator): NormalizedEnrichmentResult
     {
-        $country = $rawResponse['country'] ?? ($rawResponse['country_code'] ?? 'Unknown');
-        $asName = $rawResponse['as_name'] ?? ($rawResponse['asn'] ?? 'Unknown ASN');
-        $asn = $rawResponse['asn'] ?? null;
+        // Strictly map ONLY documented IPinfo Lite fields (do not fabricate legacy full-plan fields).
+        $ip = isset($rawResponse['ip']) ? (string) $rawResponse['ip'] : $normalizedIndicator;
+        $asn = isset($rawResponse['asn']) ? (string) $rawResponse['asn'] : null;
+        $asName = isset($rawResponse['as_name']) ? (string) $rawResponse['as_name'] : null;
+        $asDomain = isset($rawResponse['as_domain']) ? (string) $rawResponse['as_domain'] : null;
+        $countryCode = isset($rawResponse['country_code']) ? (string) $rawResponse['country_code'] : null;
+        $country = isset($rawResponse['country']) ? (string) $rawResponse['country'] : null;
+        $continentCode = isset($rawResponse['continent_code']) ? (string) $rawResponse['continent_code'] : null;
+        $continent = isset($rawResponse['continent']) ? (string) $rawResponse['continent'] : null;
+
+        $displayAs = $asName ?? $asn ?? 'Unknown ASN';
+        $displayCountry = $country ?? $countryCode ?? 'Unknown';
 
         return new NormalizedEnrichmentResult(
             organizationId: 0,
@@ -115,21 +226,35 @@ final class IpInfoLiteAdapter implements ProviderAdapterInterface
             indicatorType: $indicatorType,
             indicatorNormalized: $normalizedIndicator,
             queryType: 'ip_geo_asn',
-            status: 'success',
-            providerResult: sprintf('Network context: %s (%s)', $asName, $country),
+            status: NormalizedEnrichmentResult::STATUS_MATCH,
+            providerResult: sprintf('Network context: %s (%s)', $displayAs, $displayCountry),
             responseSummary: [
-                'country' => $rawResponse['country'] ?? null,
-                'country_code' => $rawResponse['country_code'] ?? null,
-                'continent' => $rawResponse['continent'] ?? null,
+                'ip' => $ip,
                 'asn' => $asn,
-                'as_name' => $rawResponse['as_name'] ?? null,
-                'as_domain' => $rawResponse['as_domain'] ?? null,
-            ]
+                'as_name' => $asName,
+                'as_domain' => $asDomain,
+                'country_code' => $countryCode,
+                'country' => $country,
+                'continent_code' => $continentCode,
+                'continent' => $continent,
+                'limitation' => self::LIMITATION_NOTE,
+            ],
+            adapterVersion: self::ADAPTER_VERSION,
+            attributionText: self::ATTRIBUTION,
+            termsUrl: self::TERMS_URL
         );
     }
 
     public function quotaState(array $responseHeaders): array
     {
         return ['remaining' => null, 'limit' => null, 'reset_after_seconds' => null];
+    }
+
+    public static function isPublicGlobalIp(string $ip): bool
+    {
+        if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+            return false;
+        }
+        return !SsrfGuard::isForbiddenIp($ip);
     }
 }
