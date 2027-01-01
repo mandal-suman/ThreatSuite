@@ -108,6 +108,26 @@ if ($auth->hasPermission('iocs.create')) {
     </div>
 <?php endif; ?>
 
+<div class="ts-card mb-4">
+    <div class="ts-card-header"><h2 class="ts-card-title">Domain Registration Context (IANA-Bootstrap RDAP)</h2></div>
+    <p class="small ts-muted mb-2">Registration metadata retrieved via IANA-bootstrapped RDAP. Registrant PII is stripped by policy. Registration data does not prove trust or maliciousness.</p>
+    <?php if ($auth->hasPermission('enrichment.run') && filter_var(trim((string) $analysis['host'], '[]'), FILTER_VALIDATE_IP) === false): ?>
+        <form method="post" action="/enrichment/lookup" class="d-flex flex-wrap align-items-center gap-2">
+            <?= $view->csrfField() ?>
+            <input type="hidden" name="provider_key" value="iana_rdap">
+            <input type="hidden" name="indicator_type" value="domain">
+            <input type="hidden" name="indicator_value" value="<?= $view->e($analysis['host']) ?>">
+            <input type="hidden" name="case_id" value="<?= (int) $analysis['case_id'] ?>">
+            <input type="hidden" name="redirect_to" value="/urlscope/<?= $view->e($uid) ?>">
+            <div class="form-check me-2">
+                <input class="form-check-input" type="checkbox" name="confirm_external" value="1" id="confirmUrlRdap" required>
+                <label class="form-check-label small" for="confirmUrlRdap">Confirm public RDAP lookup for <code class="ts-mono"><?= $view->e($analysis['host']) ?></code></label>
+            </div>
+            <button type="submit" class="btn btn-secondary btn-sm">Query IANA RDAP</button>
+        </form>
+    <?php endif; ?>
+</div>
+
 <div class="ts-card">
     <div class="ts-card-header"><h2 class="ts-card-title">External URL Reputation (Explicit Analyst Action)</h2></div>
     <?php if ($auth->hasPermission('enrichment.run') && $urlProviders !== []): ?>
