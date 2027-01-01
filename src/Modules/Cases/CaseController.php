@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ThreatSuite\Modules\Cases;
 
+use ThreatSuite\Core\Database;
 use ThreatSuite\Core\Exceptions\ValidationException;
 use ThreatSuite\Core\Request;
 use ThreatSuite\Core\Response;
@@ -12,9 +13,11 @@ use ThreatSuite\Core\View;
 use ThreatSuite\Modules\Auth\UserRepository;
 use ThreatSuite\Modules\Correlations\CorrelationRepository;
 use ThreatSuite\Modules\Evidence\EvidenceRepository;
+use ThreatSuite\Modules\Findings\FindingService;
 use ThreatSuite\Modules\IOCVault\IocRepository;
 use ThreatSuite\Modules\Rbac\AuthContext;
 use ThreatSuite\Modules\Rbac\RbacService;
+use ThreatSuite\Modules\Relationships\RelationshipService;
 use ThreatSuite\Modules\Reports\ReportRepository;
 
 final class CaseController
@@ -29,7 +32,12 @@ final class CaseController
         private readonly UserRepository $users,
         private readonly RbacService $rbac,
         private readonly SessionManager $sessions,
-        private readonly View $view
+        private readonly View $view,
+        private readonly ?CaseTaskService $tasks = null,
+        private readonly ?CaseLinkService $caseLinks = null,
+        private readonly ?FindingService $findings = null,
+        private readonly ?RelationshipService $relationships = null,
+        private readonly ?Database $db = null
     ) {
     }
 
@@ -123,7 +131,8 @@ final class CaseController
         $orgId = (int) $ctx->organizationId;
 
         $activeTab = (string) $request->query('tab', 'overview');
-        if (!in_array($activeTab, ['overview', 'evidence', 'iocs', 'correlations', 'reports', 'notes', 'timeline', 'access'], true)) {
+        $allowedTabs = ['overview', 'evidence', 'findings', 'iocs', 'correlations', 'relationships', 'tasks', 'links', 'reports', 'notes', 'timeline', 'access'];
+        if (!in_array($activeTab, $allowedTabs, true)) {
             $activeTab = 'overview';
         }
 
@@ -137,6 +146,13 @@ final class CaseController
         $caseReports = $ctx->hasPermission('reports.read')
             ? $this->reportRepo->listForCase($caseId, $orgId)
             : [];
+        $caseFindings = $this->findings !== null ? $this->findings->search($orgId, ['case_id' => $caseId], 100) : [];
+        $caseRelations = $this->relationships !== null ? $this->relationships->expandOneHop($orgId, null, null, $caseId, 100)['edges'] : [];
+        $caseTasks = $this->tasks !== null ? $this->tasks->listForCase($orgId, $caseId) : [];
+        $incompleteHighTasks = $this->tasks !== null ? $this->tasks->countIncompleteHighPriority($orgId, $caseId) : 0;
+        $linkedCases = $this->caseLinks !== null ? $this->caseLinks->listForCase($orgId, $caseId) : [];
+        $orgCases = $this->repo->searchForOrg($orgId, $ctx, [], 50, 0)['items'];
+
         $notes = $this->repo->listNotes($caseId, $orgId);
         $events = $this->repo->listEvents($caseId, $orgId, 100);
         $members = $this->repo->listMembers($caseId, $orgId);
@@ -151,13 +167,21 @@ final class CaseController
             'currentCase' => $case,
             'activeTab' => $activeTab,
             'artifacts' => $artifacts,
+            'caseFindings' => $caseFindings,
             'caseIocs' => $caseIocs,
             'caseCorrelations' => $caseCorrelations,
+            'caseRelations' => $caseRelations,
+            'caseTasks' => $caseTasks,
+            'incompleteHighTasks' => $incompleteHighTasks,
+            'linkedCases' => $linkedCases,
+            'orgCases' => $orgCases,
             'caseReports' => $caseReports,
             'notes' => $notes,
             'events' => $events,
             'members' => $members,
             'analysts' => $analysts,
+            'closureCodes' => CaseLinkService::CLOSURE_CODES,
+            'taskTemplates' => array_keys(CaseTaskService::templates()),
             'success' => $this->sessions->flash('success'),
             'error' => $this->sessions->flash('error'),
         ]));
@@ -169,13 +193,114 @@ final class CaseController
         $caseId = (int) ($params['id'] ?? 0);
         $status = (string) $request->post('status', '');
         $closureSummary = (string) $request->post('closure_summary', '');
+        $closureCode = trim((string) $request->post('closure_code', ''));
         try {
             $this->cases->changeStatus($ctx, $caseId, $status, $closureSummary, $request);
-            $this->sessions->flash('success', "Case status updated to {$status}.");
+            if ($this->db !== null && $status === 'closed' && array_key_exists($closureCode, CaseLinkService::CLOSURE_CODES)) {
+                $this->db->execute(
+                    'UPDATE cases SET closure_code = ? WHERE id = ? AND organization_id = ?',
+                    [$closureCode, $caseId, (int) $ctx->organizationId]
+                );
+            }
+            $warn = ($status === 'closed' && $this->tasks !== null)
+                ? $this->tasks->countIncompleteHighPriority((int) $ctx->organizationId, $caseId)
+                : 0;
+            $msg = "Case status updated to {$status}.";
+            if ($warn > 0) {
+                $msg .= " Warning: {$warn} high/critical priority task(s) remain incomplete.";
+            }
+            $this->sessions->flash('success', $msg);
         } catch (ValidationException $e) {
             $this->sessions->flash('error', $e->getMessage());
         }
         return Response::redirect('/cases/' . $caseId);
+    }
+
+    /** @param array<string, string> $params */
+    public function addTask(Request $request, AuthContext $ctx, array $params): Response
+    {
+        $caseId = (int) ($params['id'] ?? 0);
+        if ($this->tasks === null) {
+            return Response::redirect('/cases/' . $caseId . '?tab=tasks');
+        }
+        $assigneeRaw = (string) $request->post('assignee_user_id', '');
+        try {
+            $this->tasks->create(
+                $ctx,
+                $caseId,
+                (string) $request->post('title', ''),
+                (string) $request->post('task_category', 'investigation'),
+                (string) $request->post('priority', 'medium'),
+                (string) $request->post('instructions', ''),
+                $assigneeRaw !== '' ? (int) $assigneeRaw : null,
+                (string) $request->post('due_at', ''),
+                $request
+            );
+            $this->sessions->flash('success', 'Case task added.');
+        } catch (ValidationException $e) {
+            $this->sessions->flash('error', $e->getMessage());
+        }
+        return Response::redirect('/cases/' . $caseId . '?tab=tasks');
+    }
+
+    /** @param array<string, string> $params */
+    public function applyTaskTemplate(Request $request, AuthContext $ctx, array $params): Response
+    {
+        $caseId = (int) ($params['id'] ?? 0);
+        if ($this->tasks === null) {
+            return Response::redirect('/cases/' . $caseId . '?tab=tasks');
+        }
+        try {
+            $count = $this->tasks->applyTemplate($ctx, $caseId, (string) $request->post('template_key', ''), $request);
+            $this->sessions->flash('success', "Added {$count} guided checklist task(s).");
+        } catch (ValidationException $e) {
+            $this->sessions->flash('error', $e->getMessage());
+        }
+        return Response::redirect('/cases/' . $caseId . '?tab=tasks');
+    }
+
+    /** @param array<string, string> $params */
+    public function updateTaskStatus(Request $request, AuthContext $ctx, array $params): Response
+    {
+        $caseId = (int) ($params['id'] ?? 0);
+        $taskUid = (string) ($params['task_uid'] ?? '');
+        if ($this->tasks === null) {
+            return Response::redirect('/cases/' . $caseId . '?tab=tasks');
+        }
+        try {
+            $this->tasks->updateStatus($ctx, $caseId, $taskUid, (string) $request->post('status', ''), (string) $request->post('completion_note', ''), $request);
+            $this->sessions->flash('success', 'Task status updated.');
+        } catch (ValidationException $e) {
+            $this->sessions->flash('error', $e->getMessage());
+        }
+        return Response::redirect('/cases/' . $caseId . '?tab=tasks');
+    }
+
+    /** @param array<string, string> $params */
+    public function addCaseLink(Request $request, AuthContext $ctx, array $params): Response
+    {
+        $caseId = (int) ($params['id'] ?? 0);
+        $this->cases->getAuthorizedCase($ctx, $caseId, $request);
+        $targetId = (int) $request->post('target_case_id', 0);
+        $this->cases->getAuthorizedCase($ctx, $targetId, $request);
+        if ($this->caseLinks === null) {
+            return Response::redirect('/cases/' . $caseId . '?tab=links');
+        }
+        try {
+            $this->caseLinks->link(
+                (int) $ctx->organizationId,
+                $caseId,
+                $targetId,
+                (string) $request->post('relation_type', 'analyst_linked'),
+                (string) $request->post('explanation', ''),
+                ((string) $request->post('analyst_confirmed', '0')) === '1',
+                $ctx->userId
+            );
+            $this->sessions->flash('success', 'Related case link recorded.');
+        } catch (ValidationException $e) {
+            $this->sessions->flash('error', $e->getMessage());
+        }
+        return Response::redirect('/cases/' . $caseId . '?tab=links');
     }
 
     /** @param array<string, string> $params */
