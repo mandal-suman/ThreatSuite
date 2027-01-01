@@ -16,19 +16,30 @@ use ThreatSuite\Modules\Auth\AuthService;
 use ThreatSuite\Modules\Auth\PasswordPolicy;
 use ThreatSuite\Modules\Auth\UserRepository;
 use ThreatSuite\Modules\Cases\CaseController;
+use ThreatSuite\Modules\Cases\CaseLinkService;
 use ThreatSuite\Modules\Cases\CaseRepository;
 use ThreatSuite\Modules\Cases\CaseService;
+use ThreatSuite\Modules\Cases\CaseTaskService;
 use ThreatSuite\Modules\Correlations\CorrelationController;
 use ThreatSuite\Modules\Correlations\CorrelationRepository;
 use ThreatSuite\Modules\Correlations\CorrelationService;
 use ThreatSuite\Modules\Dashboard\DashboardController;
 use ThreatSuite\Modules\Dashboard\HealthController;
 use ThreatSuite\Modules\Dashboard\HealthService;
+use ThreatSuite\Modules\Dashboard\NotificationController;
+use ThreatSuite\Modules\Dashboard\NotificationService;
+use ThreatSuite\Modules\Dashboard\SavedSearchController;
+use ThreatSuite\Modules\Dashboard\SavedSearchService;
+use ThreatSuite\Modules\Evidence\RetentionController;
+use ThreatSuite\Modules\Evidence\RetentionService;
 use ThreatSuite\Modules\Findings\FindingController;
 use ThreatSuite\Modules\Findings\FindingService;
+use ThreatSuite\Modules\IOCVault\IocWatchlistService;
 use ThreatSuite\Modules\Jobs\JobRepository;
 use ThreatSuite\Modules\Relationships\RelationshipController;
 use ThreatSuite\Modules\Relationships\RelationshipService;
+use ThreatSuite\Modules\Rules\RulesController;
+use ThreatSuite\Modules\Rules\RuleSuppressionService;
 use ThreatSuite\Modules\DNSScope\DnsResolverService;
 use ThreatSuite\Modules\DNSScope\DnsScopeController;
 use ThreatSuite\Modules\DNSScope\DnsScopeRepository;
@@ -249,11 +260,19 @@ final class App
         $dashboardController = new DashboardController($caseRepo, $iocRepo, $corrRepo, $auditService, $this->view);
         $jobRepo = new JobRepository($this->db);
         $healthController = new HealthController(new HealthService($this->db, $this->config, $jobRepo), $rbacService, $this->view);
-        $findingController = new FindingController(new FindingService($this->db, $rbacService, $auditService), $rbacService, $this->sessions, $this->view);
-        $relationshipController = new RelationshipController(new RelationshipService($this->db), $rbacService, $this->view);
-        $caseController = new CaseController($caseService, $caseRepo, $evidenceRepo, $iocRepo, $corrRepo, $reportRepo, $userRepo, $rbacService, $this->sessions, $this->view);
+        $findingService = new FindingService($this->db, $rbacService, $auditService);
+        $relationshipService = new RelationshipService($this->db);
+        $findingController = new FindingController($findingService, $rbacService, $this->sessions, $this->view);
+        $relationshipController = new RelationshipController($relationshipService, $rbacService, $this->view);
+        $caseTaskService = new CaseTaskService($this->db, $caseService, $auditService);
+        $caseLinkService = new CaseLinkService($this->db);
+        $caseController = new CaseController($caseService, $caseRepo, $evidenceRepo, $iocRepo, $corrRepo, $reportRepo, $userRepo, $rbacService, $this->sessions, $this->view, $caseTaskService, $caseLinkService, $findingService, $relationshipService, $this->db);
         $evidenceController = new EvidenceController($evidenceService, $this->sessions, $this->view);
-        $iocController = new IocVaultController($iocVaultService, $iocRepo, $caseRepo, $providerRepo, $rbacService, $this->sessions, $this->view);
+        $iocController = new IocVaultController($iocVaultService, $iocRepo, $caseRepo, $providerRepo, $rbacService, $this->sessions, $this->view, new IocWatchlistService($this->db), $this->db);
+        $savedSearchController = new SavedSearchController(new SavedSearchService($this->db), $this->db, $rbacService, $this->sessions, $this->view);
+        $notificationController = new NotificationController(new NotificationService($this->db), $this->db, $this->sessions, $this->view);
+        $rulesController = new RulesController(new RuleSuppressionService($this->db, $rbacService, $auditService), $this->db, $rbacService, $this->sessions, $this->view);
+        $retentionController = new RetentionController(new RetentionService($this->db), $rbacService, $this->view);
         $envelopeXController = new EnvelopeXController(
             $exIngestion,
             $submissionsRepo,
@@ -287,7 +306,7 @@ final class App
         $corrController = new CorrelationController($corrService, $corrRepo, $caseRepo, $rbacService, $this->sessions, $this->view);
         $orgController = new OrganizationController($orgService, $orgRepo, $userRepo, $rbacRepo, $rbacService, $this->sessions, $auditService, $this->config, $this->view);
         $rbacController = new RbacController($rbacRepo, $rbacService, $userRepo, $authService, $auditService, $this->sessions, $this->view);
-        $auditController = new AuditController($auditService, $userRepo, $rbacService, $this->view);
+        $auditController = new AuditController($auditService, $userRepo, $rbacService, $this->view, $this->db);
 
         $requireAuth = function (Request $request) use ($rbacService, $corrRepo): AuthContext {
             $sessionRow = $this->sessions->validateActiveSession();
@@ -339,6 +358,11 @@ final class App
         // Authenticated Workbench Routes
         $router->get('/dashboard', $wrap(static fn (Request $r, AuthContext $c) => $dashboardController->index($r, $c)));
         $router->get('/search', $wrap(static fn (Request $r, AuthContext $c) => $dashboardController->search($r, $c)));
+        $router->get('/search/saved', $wrap(static fn (Request $r, AuthContext $c) => $savedSearchController->index($r, $c)));
+        $router->post('/search/saved', $wrap(static fn (Request $r, AuthContext $c) => $savedSearchController->store($r, $c)));
+        $router->post('/search/saved/{uid}/delete', $wrap(static fn (Request $r, AuthContext $c, array $p) => $savedSearchController->delete($r, $c, $p)));
+        $router->get('/notifications', $wrap(static fn (Request $r, AuthContext $c) => $notificationController->index($r, $c)));
+        $router->post('/notifications/{uid}/read', $wrap(static fn (Request $r, AuthContext $c, array $p) => $notificationController->markRead($r, $c, $p)));
         $router->get('/timeline', $wrap(static fn (Request $r, AuthContext $c) => $caseController->timeline($r, $c)));
 
         // Account & Session Inventory
@@ -355,6 +379,10 @@ final class App
         $router->post('/cases', $wrap(static fn (Request $r, AuthContext $c) => $caseController->store($r, $c)));
         $router->get('/cases/{id}', $wrap(static fn (Request $r, AuthContext $c, array $p) => $caseController->show($r, $c, $p)));
         $router->post('/cases/{id}/status', $wrap(static fn (Request $r, AuthContext $c, array $p) => $caseController->updateStatus($r, $c, $p)));
+        $router->post('/cases/{id}/tasks', $wrap(static fn (Request $r, AuthContext $c, array $p) => $caseController->addTask($r, $c, $p)));
+        $router->post('/cases/{id}/tasks/template', $wrap(static fn (Request $r, AuthContext $c, array $p) => $caseController->applyTaskTemplate($r, $c, $p)));
+        $router->post('/cases/{id}/tasks/{task_uid}/status', $wrap(static fn (Request $r, AuthContext $c, array $p) => $caseController->updateTaskStatus($r, $c, $p)));
+        $router->post('/cases/{id}/links', $wrap(static fn (Request $r, AuthContext $c, array $p) => $caseController->addCaseLink($r, $c, $p)));
         $router->post('/cases/{id}/severity', $wrap(static fn (Request $r, AuthContext $c, array $p) => $caseController->updateSeverity($r, $c, $p)));
         $router->post('/cases/{id}/assign', $wrap(static fn (Request $r, AuthContext $c, array $p) => $caseController->assignLead($r, $c, $p)));
         $router->post('/cases/{id}/members', $wrap(static fn (Request $r, AuthContext $c, array $p) => $caseController->addMember($r, $c, $p)));
@@ -374,6 +402,9 @@ final class App
         $router->get('/iocs/import', $wrap(static fn (Request $r, AuthContext $c) => $iocController->showImport($r, $c)));
         $router->post('/iocs/import', $wrap(static fn (Request $r, AuthContext $c) => $iocController->handleImport($r, $c)));
         $router->get('/iocs/export', $wrap(static fn (Request $r, AuthContext $c) => $iocController->export($r, $c)));
+        $router->get('/iocs/watchlists', $wrap(static fn (Request $r, AuthContext $c) => $iocController->watchlists($r, $c)));
+        $router->post('/iocs/watchlists', $wrap(static fn (Request $r, AuthContext $c) => $iocController->addWatchlist($r, $c)));
+        $router->post('/iocs/allowlists', $wrap(static fn (Request $r, AuthContext $c) => $iocController->addAllowlist($r, $c)));
         $router->get('/iocs/{uid}', $wrap(static fn (Request $r, AuthContext $c, array $p) => $iocController->show($r, $c, $p)));
         $router->post('/iocs/{uid}/assess', $wrap(static fn (Request $r, AuthContext $c, array $p) => $iocController->assess($r, $c, $p)));
 
@@ -456,6 +487,9 @@ final class App
         $router->get('/admin/audit/export', $wrap(static fn (Request $r, AuthContext $c) => $auditController->export($r, $c)));
         $router->get('/admin/audit/{uid}', $wrap(static fn (Request $r, AuthContext $c, array $p) => $auditController->detail($r, $c, $p)));
         $router->get('/admin/health', $wrap(static fn (Request $r, AuthContext $c) => $healthController->index($r, $c)));
+        $router->get('/admin/rules', $wrap(static fn (Request $r, AuthContext $c) => $rulesController->index($r, $c)));
+        $router->post('/admin/rules/suppressions', $wrap(static fn (Request $r, AuthContext $c) => $rulesController->createSuppression($r, $c)));
+        $router->get('/admin/retention', $wrap(static fn (Request $r, AuthContext $c) => $retentionController->preview($r, $c)));
 
         $router->get('/findings', $wrap(static fn (Request $r, AuthContext $c) => $findingController->index($r, $c)));
         $router->get('/findings/{uid}', $wrap(static fn (Request $r, AuthContext $c, array $p) => $findingController->show($r, $c, $p)));
