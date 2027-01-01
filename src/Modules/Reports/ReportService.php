@@ -87,12 +87,14 @@ class ReportService
         $title = sprintf('%s Investigation Report (v%d)', $case['case_key'], $version);
 
         $snapshot = [
+            'schema_version' => '2.0',
             'report_uid' => $reportUid,
             'version' => $version,
             'generated_at_utc' => $now,
             'generated_by' => $ctx->fullName,
             'organization_name' => $ctx->organizationName,
             'redaction_profile' => $profile,
+            'source_attributions' => self::sourceAttributions(),
             'case' => [
                 'case_key' => $case['case_key'],
                 'title' => ReportRedactor::redactText((string) $case['title'], $profile),
@@ -169,6 +171,7 @@ class ReportService
             'organization_id' => $orgId,
             'case_id' => $caseId,
             'version_number' => $version,
+            'schema_version' => '2.0',
             'title' => $title,
             'redaction_profile' => $profile,
             'snapshot_json' => $snapshotJson,
@@ -261,11 +264,85 @@ class ReportService
             $pdf->addParagraph((string) $snapshot['analyst_conclusion']);
         }
 
-        $pdf->addSectionTitle('6. Evidentiary Caveats');
+        $pdf->addSectionTitle('6. Evidentiary Caveats & Source Attributions');
         $pdf->addParagraph('Heuristic signals and external provider observations recorded in this snapshot represent supporting intelligence only and do not constitute an automated compromise verdict without analyst verification.');
+        foreach (self::sourceAttributions() as $attr) {
+            $pdf->addParagraph('- ' . $attr, false, 8);
+        }
 
         $this->auditExport($ctx, $report, 'pdf', $request);
         return $pdf->output();
+    }
+
+    /** Record SOC Lead / Admin approval, rejection, or changes-requested decision on an immutable snapshot. */
+    public function recordApprovalDecision(AuthContext $ctx, string $reportUid, string $decision, string $comment, Request $request): void
+    {
+        $report = $this->getAuthorizedSnapshot($ctx, $reportUid, 'reports.export', $request);
+        if (!in_array($decision, ['approved', 'rejected', 'changes_requested'], true)) {
+            throw new \ThreatSuite\Core\Exceptions\ValidationException('Invalid approval decision.');
+        }
+        $approvalUid = AuditService::uuidV4();
+        $this->repo->recordApproval(
+            (int) $ctx->organizationId,
+            (int) $report['id'],
+            $decision,
+            trim($comment) !== '' ? trim($comment) : null,
+            $ctx->userId,
+            $approvalUid
+        );
+        $this->audit->record(
+            (int) $ctx->organizationId,
+            $ctx->userId,
+            'user',
+            $ctx->roleSnapshot(),
+            'reporting',
+            'report.approval_' . $decision,
+            'success',
+            $request,
+            'report_snapshot',
+            $reportUid,
+            (int) $report['case_id'],
+            null,
+            ['decision' => $decision, 'approval_uid' => $approvalUid],
+            null,
+            $ctx->sessionRef
+        );
+    }
+
+    /** Structured machine-readable case bundle export with evidence manifest (never includes raw evidence bytes). */
+    public function buildCaseBundleJson(AuthContext $ctx, string $reportUid, Request $request): string
+    {
+        $report = $this->getAuthorizedSnapshot($ctx, $reportUid, 'reports.export', $request);
+        $snapshot = json_decode((string) $report['snapshot_json'], true) ?: [];
+        $bundle = [
+            'bundle_schema' => 'threatsuite.case_bundle.v2',
+            'exported_at_utc' => gmdate('Y-m-d\TH:i:s\Z'),
+            'includes_raw_evidence_bytes' => false,
+            'snapshot_uid' => (string) $report['report_uid'],
+            'snapshot_sha256' => (string) $report['sha256_hash'],
+            'approval_status' => (string) ($report['approval_status'] ?? 'draft'),
+            'evidence_manifest' => [
+                'generated_at_utc' => gmdate('Y-m-d\TH:i:s\Z'),
+                'artifacts' => $snapshot['artifacts'] ?? [],
+                'verification_note' => 'Hash-only manifest detects file alteration; verify exported files with EvidenceManifestVerifier.',
+            ],
+            'snapshot' => $snapshot,
+            'source_attributions' => self::sourceAttributions(),
+        ];
+        $this->auditExport($ctx, $report, 'json_bundle', $request);
+        return json_encode($bundle, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    }
+
+    /** @return list<string> */
+    public static function sourceAttributions(): array
+    {
+        return [
+            'This product uses data from the NVD API but is not endorsed or certified by the NVD.',
+            'IP address data powered by IPinfo Lite (CC BY-SA 4.0) — network context only, not abuse reputation.',
+            'Known-file data provided by CIRCL Hashlookup (CC-BY) — reference dataset match only, not a malware verdict.',
+            'Exploit Prediction Scoring System (EPSS) data provided by FIRST.',
+            'Historical results from retired community providers (AbuseIPDB Free, URLhaus, ThreatFox, MalwareBazaar) are marked Historical — provider retired.',
+        ];
     }
 
     public function auditExport(AuthContext $ctx, array $report, string $format, Request $request): void
@@ -331,7 +408,11 @@ class ReportService
         }
 
         $html .= "<p class=\"meta\"><em>Notice: Heuristic indicators and external feed matches included in this report are supporting observations, not automated compromise verdicts.</em></p>";
-        $html .= "</body></html>";
+        $html .= "<h2>6. Source Attributions &amp; Notices</h2><ul>";
+        foreach (self::sourceAttributions() as $attr) {
+            $html .= "<li>" . $e($attr) . "</li>";
+        }
+        $html .= "</ul></body></html>";
         return $html;
     }
 }
