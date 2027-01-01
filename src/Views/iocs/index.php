@@ -10,14 +10,15 @@
 /** @var string|null $success */
 /** @var string|null $error */
 
-$actionsHtml = '';
+$actionsHtml = '<a href="/iocs/watchlists" class="btn btn-secondary btn-sm"><i data-lucide="eye" width="15" height="15" aria-hidden="true"></i><span>Watchlists &amp; Allowlists</span></a> ';
 if ($auth->hasPermission('iocs.create')) {
-    $actionsHtml .= '<a href="/iocs/import" class="btn btn-secondary btn-sm"><i data-lucide="upload" width="15" height="15" aria-hidden="true"></i><span>Import CSV/JSON</span></a> ';
+    $actionsHtml .= '<a href="/iocs/import" class="btn btn-secondary btn-sm"><i data-lucide="upload" width="15" height="15" aria-hidden="true"></i><span>Import CSV/JSON/STIX</span></a> ';
 }
 if ($auth->hasPermission('iocs.export')) {
     $qStr = http_build_query($filters);
     $actionsHtml .= '<a href="/iocs/export?' . $view->e($qStr) . '&format=csv" class="btn btn-secondary btn-sm"><i data-lucide="download" width="15" height="15" aria-hidden="true"></i><span>Export CSV</span></a> '
-        . '<a href="/iocs/export?' . $view->e($qStr) . '&format=json" class="btn btn-secondary btn-sm"><i data-lucide="download" width="15" height="15" aria-hidden="true"></i><span>Export JSON</span></a>';
+        . '<a href="/iocs/export?' . $view->e($qStr) . '&format=json" class="btn btn-secondary btn-sm"><i data-lucide="download" width="15" height="15" aria-hidden="true"></i><span>Export JSON</span></a> '
+        . '<a href="/iocs/export?' . $view->e($qStr) . '&format=stix21" class="btn btn-secondary btn-sm"><i data-lucide="share-2" width="15" height="15" aria-hidden="true"></i><span>Export STIX 2.1</span></a>';
 }
 $totalPages = max(1, (int) ceil($total / $limit));
 ?>
