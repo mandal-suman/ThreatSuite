@@ -13,6 +13,7 @@ use ThreatSuite\Core\SessionManager;
 use ThreatSuite\Core\View;
 use ThreatSuite\Modules\Audit\AuditService;
 use ThreatSuite\Modules\Cases\CaseRepository;
+use ThreatSuite\Modules\Providers\EnrichmentService;
 use ThreatSuite\Modules\Providers\ProviderRepository;
 use ThreatSuite\Modules\Rbac\AuthContext;
 use ThreatSuite\Modules\Rbac\RbacService;
@@ -28,7 +29,8 @@ final class IocVaultController
         private readonly SessionManager $sessions,
         private readonly View $view,
         private readonly ?IocWatchlistService $watchlists = null,
-        private readonly ?Database $db = null
+        private readonly ?Database $db = null,
+        private readonly ?EnrichmentService $enrichment = null
     ) {
     }
 
@@ -264,6 +266,55 @@ final class IocVaultController
             "threatsuite-iocs-{$stamp}.{$format}",
             $format === 'csv' ? 'text/csv; charset=UTF-8' : 'application/json; charset=UTF-8'
         );
+    }
+
+    public function cveIndex(Request $request, AuthContext $ctx): Response
+    {
+        $this->rbac->requirePermission($ctx, 'iocs.read', $request, 'cve_lookup');
+        return Response::html($this->view->render('iocs/cve', [
+            'pageTitle' => 'CVE Context Lookup',
+            'breadcrumbs' => [['label' => 'IOCVault', 'url' => '/iocs'], ['label' => 'CVE Context', 'url' => '/iocs/cve']],
+            'cveId' => strtoupper(trim((string) $request->query('cve', ''))),
+            'epss' => null,
+            'nvd' => null,
+            'success' => $this->sessions->flash('success'),
+            'error' => $this->sessions->flash('error'),
+        ]));
+    }
+
+    public function cveLookup(Request $request, AuthContext $ctx): Response
+    {
+        $this->rbac->requirePermission($ctx, 'enrichment.run', $request, 'cve_lookup');
+        $cveId = strtoupper(trim((string) $request->post('cve_id', '')));
+        $confirmed = ((string) $request->post('confirm_external', '0')) === '1';
+        $epssData = null;
+        $nvdData = null;
+        $error = null;
+
+        if ($this->enrichment !== null) {
+            try {
+                $eRes = $this->enrichment->enrich($ctx, 'first_epss', 'cve', $cveId, $confirmed, null, $request);
+                $epssData = ['status' => $eRes->status, 'result' => $eRes->providerResult ?? $eRes->error?->safeMessage, 'summary' => $eRes->responseSummary];
+            } catch (ValidationException $e) {
+                $error = $e->getMessage();
+            }
+            try {
+                $nRes = $this->enrichment->enrich($ctx, 'nvd_cve', 'cve', $cveId, $confirmed, null, $request);
+                $nvdData = ['status' => $nRes->status, 'result' => $nRes->providerResult ?? $nRes->error?->safeMessage, 'summary' => $nRes->responseSummary];
+            } catch (ValidationException $e) {
+                $error = $error ? ($error . ' | ' . $e->getMessage()) : $e->getMessage();
+            }
+        }
+
+        return Response::html($this->view->render('iocs/cve', [
+            'pageTitle' => 'CVE Context Lookup',
+            'breadcrumbs' => [['label' => 'IOCVault', 'url' => '/iocs'], ['label' => 'CVE Context', 'url' => '/iocs/cve']],
+            'cveId' => $cveId,
+            'epss' => $epssData,
+            'nvd' => $nvdData,
+            'success' => null,
+            'error' => $error,
+        ]));
     }
 
     public function watchlists(Request $request, AuthContext $ctx): Response
