@@ -472,6 +472,7 @@ final class App
         $router->get('/reports', $wrap(static fn (Request $r, AuthContext $c) => $reportController->index($r, $c)));
         $router->post('/reports/generate', $wrap(static fn (Request $r, AuthContext $c) => $reportController->generate($r, $c)));
         $router->get('/reports/{uid}', $wrap(static fn (Request $r, AuthContext $c, array $p) => $reportController->show($r, $c, $p)));
+        $router->post('/reports/{uid}/approve', $wrap(static fn (Request $r, AuthContext $c, array $p) => $reportController->approve($r, $c, $p)));
         $router->get('/reports/{uid}/export', $wrap(static fn (Request $r, AuthContext $c, array $p) => $reportController->export($r, $c, $p)));
 
         // Administration: Organization, Users, Roles, Audit
