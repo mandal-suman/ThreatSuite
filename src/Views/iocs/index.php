@@ -10,7 +10,8 @@
 /** @var string|null $success */
 /** @var string|null $error */
 
-$actionsHtml = '<a href="/iocs/watchlists" class="btn btn-secondary btn-sm"><i data-lucide="eye" width="15" height="15" aria-hidden="true"></i><span>Watchlists &amp; Allowlists</span></a> ';
+$actionsHtml = '<a href="/iocs/cve" class="btn btn-secondary btn-sm"><i data-lucide="shield-alert" width="15" height="15" aria-hidden="true"></i><span>CVE Context</span></a> '
+    . '<a href="/iocs/watchlists" class="btn btn-secondary btn-sm"><i data-lucide="eye" width="15" height="15" aria-hidden="true"></i><span>Watchlists &amp; Allowlists</span></a> ';
 if ($auth->hasPermission('iocs.create')) {
     $actionsHtml .= '<a href="/iocs/import" class="btn btn-secondary btn-sm"><i data-lucide="upload" width="15" height="15" aria-hidden="true"></i><span>Import CSV/JSON/STIX</span></a> ';
 }
