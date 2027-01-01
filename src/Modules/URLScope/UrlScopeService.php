@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace ThreatSuite\Modules\URLScope;
 
 use ThreatSuite\Contracts\IocSightingDto;
+use ThreatSuite\Contracts\RelationshipDto;
 use ThreatSuite\Core\Exceptions\NotFoundException;
 use ThreatSuite\Core\Request;
 use ThreatSuite\Modules\Audit\AuditService;
 use ThreatSuite\Modules\Cases\CaseRepository;
 use ThreatSuite\Modules\Cases\CaseService;
 use ThreatSuite\Modules\Correlations\CorrelationService;
+use ThreatSuite\Modules\Findings\WorkbenchEmitter;
 use ThreatSuite\Modules\IOCVault\IocVaultService;
 use ThreatSuite\Modules\Rbac\AuthContext;
 use ThreatSuite\Modules\Rbac\RbacService;
@@ -25,7 +27,8 @@ class UrlScopeService
         private readonly IocVaultService $iocVault,
         private readonly CorrelationService $correlations,
         private readonly RbacService $rbac,
-        private readonly AuditService $audit
+        private readonly AuditService $audit,
+        private readonly ?WorkbenchEmitter $emitter = null
     ) {
     }
 
@@ -79,6 +82,45 @@ class UrlScopeService
             $corrInputs[] = ['type' => 'domain', 'value' => $lexical['host'], 'context' => 'URLScope host'];
         }
         $this->correlations->correlateCaseIndicators($ctx, $caseId, null, 'urlscope', $corrInputs, $request);
+
+        if ($this->emitter !== null) {
+            $run = $this->emitter->startRun($orgId, $caseId, null, 'urlscope', '2.0.0', null, $ctx->userId, 'user', $request->requestId());
+            foreach ((array) ($lexical['signals'] ?? []) as $sig) {
+                if (!is_array($sig)) {
+                    continue;
+                }
+                $sev = strtolower((string) ($sig['severity'] ?? 'low'));
+                $this->emitter->emitSimpleFinding(
+                    $orgId, $caseId, null, $run['id'],
+                    'urlscope', 'heuristic',
+                    (string) ($sig['code'] ?? 'URL-SIGNAL'),
+                    (string) ($sig['title'] ?? $sig['label'] ?? 'URL lexical signal'),
+                    (string) ($sig['detail'] ?? $sig['explanation'] ?? 'Heuristic URL structure observation.'),
+                    in_array($sev, ['informational', 'low', 'medium', 'high', 'critical'], true) ? $sev : 'low',
+                    null, null, null,
+                    $lexical['redacted_url'], $lexical['redacted_url'],
+                    null, null,
+                    'Lexical/heuristic signal only; does not confirm malicious destination.',
+                    $sig
+                );
+            }
+            $this->emitter->link(new RelationshipDto(
+                $orgId, $caseId, 'case', (string) $case['case_key'], 'url', $lexical['redacted_url'],
+                RelationshipDto::TYPE_OBSERVED_IN, 'urlscope', 'Analyzed in URLScope (query-redacted for graph safety).'
+            ));
+            $prevUrl = $lexical['redacted_url'];
+            foreach ($redirectHops as $hop) {
+                if (is_array($hop) && !empty($hop['location'])) {
+                    $nextHost = (string) (parse_url((string) $hop['location'], PHP_URL_HOST) ?: $hop['location']);
+                    $this->emitter->link(new RelationshipDto(
+                        $orgId, $caseId, 'url', $prevUrl, 'domain', strtolower($nextHost),
+                        RelationshipDto::TYPE_REDIRECTS_TO, 'urlscope', 'HTTP redirect hop observed via SSRF-hardened fetcher.'
+                    ));
+                    $prevUrl = strtolower($nextHost);
+                }
+            }
+            $this->emitter->finishRun($run['id'], $ssrfBlocked ? 'partial' : 'succeeded', 1, 1, $ssrfBlocked ? 1 : 0);
+        }
 
         $this->caseRepo->recordEvent($caseId, $orgId, $ctx->userId, 'urlscope.analyzed', "URLScope analyzed host {$lexical['host']}", [
             'analysis_uid' => $analysisUid,
