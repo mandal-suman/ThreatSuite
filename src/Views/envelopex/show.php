@@ -438,6 +438,21 @@ $actionsHtml .= '</div>';
                         <?php if ($meta !== []): ?>
                             <pre class="ts-code-viewer mb-0"><?= $view->e(json_encode(['metadata' => $meta, 'strings_sample' => array_slice($strings, 0, 12)], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) ?></pre>
                         <?php endif; ?>
+                        <?php if ($auth->hasPermission('enrichment.run') && !empty($att['sha256_hash'])): ?>
+                            <form method="post" action="/enrichment/lookup" class="mt-2 pt-2 border-top d-flex flex-wrap align-items-center gap-2">
+                                <?= $view->csrfField() ?>
+                                <input type="hidden" name="provider_key" value="circl_hashlookup">
+                                <input type="hidden" name="indicator_type" value="sha256">
+                                <input type="hidden" name="indicator_value" value="<?= $view->e($att['sha256_hash']) ?>">
+                                <input type="hidden" name="case_id" value="<?= (int) $sub['case_id'] ?>">
+                                <input type="hidden" name="redirect_to" value="/envelopex/<?= $view->e($sub['submission_uid']) ?>?tab=attachments">
+                                <div class="form-check me-2">
+                                    <input class="form-check-input" type="checkbox" name="confirm_external" value="1" id="confirmCircl<?= (int) $att['id'] ?>" required>
+                                    <label class="form-check-label small ts-subtle" for="confirmCircl<?= (int) $att['id'] ?>">Hash-only query to CIRCL Hashlookup (attachment bytes are never uploaded; match is reference context only)</label>
+                                </div>
+                                <button type="submit" class="btn btn-secondary btn-xs">Check CIRCL Hashlookup</button>
+                            </form>
+                        <?php endif; ?>
                     </div>
                 <?php endforeach; ?>
             </div>
