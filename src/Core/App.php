@@ -22,6 +22,13 @@ use ThreatSuite\Modules\Correlations\CorrelationController;
 use ThreatSuite\Modules\Correlations\CorrelationRepository;
 use ThreatSuite\Modules\Correlations\CorrelationService;
 use ThreatSuite\Modules\Dashboard\DashboardController;
+use ThreatSuite\Modules\Dashboard\HealthController;
+use ThreatSuite\Modules\Dashboard\HealthService;
+use ThreatSuite\Modules\Findings\FindingController;
+use ThreatSuite\Modules\Findings\FindingService;
+use ThreatSuite\Modules\Jobs\JobRepository;
+use ThreatSuite\Modules\Relationships\RelationshipController;
+use ThreatSuite\Modules\Relationships\RelationshipService;
 use ThreatSuite\Modules\DNSScope\DnsResolverService;
 use ThreatSuite\Modules\DNSScope\DnsScopeController;
 use ThreatSuite\Modules\DNSScope\DnsScopeRepository;
@@ -240,6 +247,10 @@ final class App
 
         $authController = new AuthController($authService, $userRepo, $orgRepo, $orgService, $rbacRepo, $passwordPolicy, $this->sessions, $auditService, $this->view);
         $dashboardController = new DashboardController($caseRepo, $iocRepo, $corrRepo, $auditService, $this->view);
+        $jobRepo = new JobRepository($this->db);
+        $healthController = new HealthController(new HealthService($this->db, $this->config, $jobRepo), $rbacService, $this->view);
+        $findingController = new FindingController(new FindingService($this->db, $rbacService, $auditService), $rbacService, $this->sessions, $this->view);
+        $relationshipController = new RelationshipController(new RelationshipService($this->db), $rbacService, $this->view);
         $caseController = new CaseController($caseService, $caseRepo, $evidenceRepo, $iocRepo, $corrRepo, $reportRepo, $userRepo, $rbacService, $this->sessions, $this->view);
         $evidenceController = new EvidenceController($evidenceService, $this->sessions, $this->view);
         $iocController = new IocVaultController($iocVaultService, $iocRepo, $caseRepo, $providerRepo, $rbacService, $this->sessions, $this->view);
@@ -444,5 +455,11 @@ final class App
         $router->get('/admin/audit', $wrap(static fn (Request $r, AuthContext $c) => $auditController->index($r, $c)));
         $router->get('/admin/audit/export', $wrap(static fn (Request $r, AuthContext $c) => $auditController->export($r, $c)));
         $router->get('/admin/audit/{uid}', $wrap(static fn (Request $r, AuthContext $c, array $p) => $auditController->detail($r, $c, $p)));
+        $router->get('/admin/health', $wrap(static fn (Request $r, AuthContext $c) => $healthController->index($r, $c)));
+
+        $router->get('/findings', $wrap(static fn (Request $r, AuthContext $c) => $findingController->index($r, $c)));
+        $router->get('/findings/{uid}', $wrap(static fn (Request $r, AuthContext $c, array $p) => $findingController->show($r, $c, $p)));
+        $router->post('/findings/{uid}/disposition', $wrap(static fn (Request $r, AuthContext $c, array $p) => $findingController->updateDisposition($r, $c, $p)));
+        $router->get('/relationships', $wrap(static fn (Request $r, AuthContext $c) => $relationshipController->index($r, $c)));
     }
 }
