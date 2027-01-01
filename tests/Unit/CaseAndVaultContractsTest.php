@@ -71,6 +71,10 @@ final class CaseAndVaultContractsTest extends TestCase
     public function testCsrfVerificationRejectsMissingOrInvalidToken(): void
     {
         if (session_status() === PHP_SESSION_NONE) {
+            ini_set('session.use_cookies', '0');
+            ini_set('session.use_only_cookies', '0');
+            session_cache_limiter('');
+            session_save_path(sys_get_temp_dir());
             @session_start();
         }
         $csrf = new CsrfProtection();
