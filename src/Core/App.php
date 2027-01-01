@@ -32,8 +32,10 @@ use ThreatSuite\Modules\Dashboard\SavedSearchController;
 use ThreatSuite\Modules\Dashboard\SavedSearchService;
 use ThreatSuite\Modules\Evidence\RetentionController;
 use ThreatSuite\Modules\Evidence\RetentionService;
+use ThreatSuite\Modules\Findings\AnalysisRunService;
 use ThreatSuite\Modules\Findings\FindingController;
 use ThreatSuite\Modules\Findings\FindingService;
+use ThreatSuite\Modules\Findings\WorkbenchEmitter;
 use ThreatSuite\Modules\IOCVault\IocWatchlistService;
 use ThreatSuite\Modules\Jobs\JobRepository;
 use ThreatSuite\Modules\Relationships\RelationshipController;
@@ -203,14 +205,19 @@ final class App
         $corrRepo = new CorrelationRepository($this->db);
         $corrService = new CorrelationService($corrRepo, $iocRepo, $caseRepo, $rbacService, $auditService);
 
+        $findingService = new FindingService($this->db, $rbacService, $auditService);
+        $relationshipService = new RelationshipService($this->db);
+        $analysisRunService = new AnalysisRunService($this->db, $auditService);
+        $workbenchEmitter = new WorkbenchEmitter($analysisRunService, $findingService, $relationshipService);
+
         $envelopeXRepo = new EnvelopeXRepository($this->db);
         $envelopeXService = new EnvelopeXService(new EnvelopeXParser(), $envelopeXRepo, $evidenceService, $evidenceRepo, $caseService, $caseRepo, $iocVaultService, $corrService, $rbacService, $auditService, $this->config);
 
         $logSleuthRepo = new LogSleuthRepository($this->db);
-        $logSleuthService = new LogSleuthService(new LogSleuthParser(), $logSleuthRepo, $envelopeXRepo, $evidenceService, $evidenceRepo, $caseService, $caseRepo, $iocVaultService, $corrService, $rbacService, $auditService, $this->config);
+        $logSleuthService = new LogSleuthService(new LogSleuthParser(), $logSleuthRepo, $envelopeXRepo, $evidenceService, $evidenceRepo, $caseService, $caseRepo, $iocVaultService, $corrService, $rbacService, $auditService, $this->config, $workbenchEmitter);
 
         $providerRepo = new ProviderRepository($this->db);
-        $enrichmentService = new EnrichmentService($providerRepo, $rbacService, $auditService, $this->config);
+        $enrichmentService = new EnrichmentService($providerRepo, $rbacService, $auditService, $this->config, null, null, $relationshipService);
 
         $submissionsRepo = new SubmissionRepository($this->db);
         $dnsResolverService = new DnsResolverService();
@@ -240,7 +247,8 @@ final class App
             $rbacService,
             $auditService,
             $this->config,
-            $exWebhooks
+            $exWebhooks,
+            $workbenchEmitter
         );
         $exThreatIntel = new ThreatEnrichmentService($this->db, $submissionsRepo, $iocRepo, $providerRepo, $enrichmentService, $caseService, $rbacService);
         $exResolution = new ResolutionService($this->db, $submissionsRepo, $caseService, $caseRepo, $userRepo, $iocVaultService, $rbacService, $auditService, $exWebhooks);
@@ -248,10 +256,10 @@ final class App
         $exHistory = new EmailHistoryService($this->db);
 
         $urlRepo = new UrlScopeRepository($this->db);
-        $urlService = new UrlScopeService($urlRepo, new UrlRedirectInspector(new SsrfGuard()), $caseService, $caseRepo, $iocVaultService, $corrService, $rbacService, $auditService);
+        $urlService = new UrlScopeService($urlRepo, new UrlRedirectInspector(new SsrfGuard()), $caseService, $caseRepo, $iocVaultService, $corrService, $rbacService, $auditService, $workbenchEmitter);
 
         $dnsRepo = new DnsScopeRepository($this->db);
-        $dnsService = new DnsScopeService(new DnsResolverService(), $dnsRepo, $providerRepo, $caseService, $caseRepo, $iocVaultService, $corrService, $rbacService, $auditService);
+        $dnsService = new DnsScopeService(new DnsResolverService(), $dnsRepo, $providerRepo, $caseService, $caseRepo, $iocVaultService, $corrService, $rbacService, $auditService, $workbenchEmitter);
 
         $reportRepo = new ReportRepository($this->db);
         $reportService = new ReportService($reportRepo, $caseService, $caseRepo, $evidenceRepo, $iocRepo, $corrRepo, $envelopeXRepo, $logSleuthRepo, $urlRepo, $dnsRepo, $rbacService, $auditService);
@@ -260,15 +268,13 @@ final class App
         $dashboardController = new DashboardController($caseRepo, $iocRepo, $corrRepo, $auditService, $this->view);
         $jobRepo = new JobRepository($this->db);
         $healthController = new HealthController(new HealthService($this->db, $this->config, $jobRepo), $rbacService, $this->view);
-        $findingService = new FindingService($this->db, $rbacService, $auditService);
-        $relationshipService = new RelationshipService($this->db);
         $findingController = new FindingController($findingService, $rbacService, $this->sessions, $this->view);
         $relationshipController = new RelationshipController($relationshipService, $rbacService, $this->view);
         $caseTaskService = new CaseTaskService($this->db, $caseService, $auditService);
         $caseLinkService = new CaseLinkService($this->db);
         $caseController = new CaseController($caseService, $caseRepo, $evidenceRepo, $iocRepo, $corrRepo, $reportRepo, $userRepo, $rbacService, $this->sessions, $this->view, $caseTaskService, $caseLinkService, $findingService, $relationshipService, $this->db);
         $evidenceController = new EvidenceController($evidenceService, $this->sessions, $this->view);
-        $iocController = new IocVaultController($iocVaultService, $iocRepo, $caseRepo, $providerRepo, $rbacService, $this->sessions, $this->view, new IocWatchlistService($this->db), $this->db);
+        $iocController = new IocVaultController($iocVaultService, $iocRepo, $caseRepo, $providerRepo, $rbacService, $this->sessions, $this->view, new IocWatchlistService($this->db), $this->db, $enrichmentService);
         $savedSearchController = new SavedSearchController(new SavedSearchService($this->db), $this->db, $rbacService, $this->sessions, $this->view);
         $notificationController = new NotificationController(new NotificationService($this->db), $this->db, $this->sessions, $this->view);
         $rulesController = new RulesController(new RuleSuppressionService($this->db, $rbacService, $auditService), $this->db, $rbacService, $this->sessions, $this->view);
@@ -405,6 +411,8 @@ final class App
         $router->get('/iocs/watchlists', $wrap(static fn (Request $r, AuthContext $c) => $iocController->watchlists($r, $c)));
         $router->post('/iocs/watchlists', $wrap(static fn (Request $r, AuthContext $c) => $iocController->addWatchlist($r, $c)));
         $router->post('/iocs/allowlists', $wrap(static fn (Request $r, AuthContext $c) => $iocController->addAllowlist($r, $c)));
+        $router->get('/iocs/cve', $wrap(static fn (Request $r, AuthContext $c) => $iocController->cveIndex($r, $c)));
+        $router->post('/iocs/cve', $wrap(static fn (Request $r, AuthContext $c) => $iocController->cveLookup($r, $c)));
         $router->get('/iocs/{uid}', $wrap(static fn (Request $r, AuthContext $c, array $p) => $iocController->show($r, $c, $p)));
         $router->post('/iocs/{uid}/assess', $wrap(static fn (Request $r, AuthContext $c, array $p) => $iocController->assess($r, $c, $p)));
 
