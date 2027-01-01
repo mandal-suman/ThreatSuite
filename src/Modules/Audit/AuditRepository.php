@@ -17,59 +17,81 @@ class AuditRepository
     /** @param array<string, mixed> $event */
     public function append(array $event): int
     {
-        return $this->db->transaction(function (Database $db) use ($event): int {
-            $prevRow = $db->fetchOne('SELECT event_hash FROM audit_logs ORDER BY id DESC LIMIT 1 FOR UPDATE');
-            $prevHash = is_array($prevRow) ? (string) $prevRow['event_hash'] : self::GENESIS_HASH;
+        $orgId = $event['organization_id'] !== null ? (int) $event['organization_id'] : null;
+        $lockName = 'ts_audit_' . ($orgId !== null ? 'org_' . $orgId : 'platform');
+        $lockAcquired = false;
 
-            $changeJson = $event['change_summary'] !== null
-                ? json_encode($event['change_summary'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
-                : null;
+        try {
+            $lockRow = $this->db->fetchOne('SELECT GET_LOCK(?, 5) AS acquired', [$lockName]);
+            $lockAcquired = ((int) ($lockRow['acquired'] ?? 0)) === 1;
 
-            $eventHash = self::computeEventHash(
-                $prevHash,
-                (string) $event['audit_event_uid'],
-                $event['organization_id'] !== null ? (int) $event['organization_id'] : null,
-                $event['actor_user_id'] !== null ? (int) $event['actor_user_id'] : null,
-                (string) $event['action'],
-                (string) $event['occurred_at'],
-                (string) $event['result'],
-                $changeJson
-            );
+            return $this->db->transaction(function (Database $db) use ($event, $orgId): int {
+                if ($orgId !== null) {
+                    $prevRow = $db->fetchOne(
+                        'SELECT event_hash FROM audit_logs WHERE organization_id = ? ORDER BY id DESC LIMIT 1 FOR UPDATE',
+                        [$orgId]
+                    );
+                } else {
+                    $prevRow = $db->fetchOne(
+                        'SELECT event_hash FROM audit_logs WHERE organization_id IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE'
+                    );
+                }
+                $prevHash = is_array($prevRow) ? (string) $prevRow['event_hash'] : self::GENESIS_HASH;
 
-            $db->execute(
-                'INSERT INTO audit_logs (
-                    audit_event_uid, organization_id, actor_user_id, actor_type, actor_role_snapshot,
-                    event_type, action, entity_type, entity_id, case_id, artifact_id,
-                    occurred_at, source_ip, user_agent, session_ref, request_id,
-                    result, change_summary, reason_code, prev_hash, event_hash
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [
-                    $event['audit_event_uid'],
-                    $event['organization_id'],
-                    $event['actor_user_id'],
-                    $event['actor_type'],
-                    $event['actor_role_snapshot'],
-                    $event['event_type'],
-                    $event['action'],
-                    $event['entity_type'],
-                    $event['entity_id'],
-                    $event['case_id'],
-                    $event['artifact_id'],
-                    $event['occurred_at'],
-                    $event['source_ip'],
-                    $event['user_agent'],
-                    $event['session_ref'],
-                    $event['request_id'],
-                    $event['result'],
-                    $changeJson,
-                    $event['reason_code'],
+                $changeJson = $event['change_summary'] !== null
+                    ? json_encode($event['change_summary'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
+                    : null;
+
+                $eventHash = self::computeEventHash(
                     $prevHash,
-                    $eventHash,
-                ]
-            );
+                    (string) $event['audit_event_uid'],
+                    $orgId,
+                    $event['actor_user_id'] !== null ? (int) $event['actor_user_id'] : null,
+                    (string) $event['action'],
+                    (string) $event['occurred_at'],
+                    (string) $event['result'],
+                    $changeJson
+                );
 
-            return (int) $db->lastInsertId();
-        });
+                $db->execute(
+                    'INSERT INTO audit_logs (
+                        audit_event_uid, organization_id, actor_user_id, actor_type, actor_role_snapshot,
+                        event_type, action, entity_type, entity_id, case_id, artifact_id,
+                        occurred_at, source_ip, user_agent, session_ref, request_id,
+                        result, change_summary, reason_code, prev_hash, event_hash
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [
+                        $event['audit_event_uid'],
+                        $orgId,
+                        $event['actor_user_id'],
+                        $event['actor_type'],
+                        $event['actor_role_snapshot'],
+                        $event['event_type'],
+                        $event['action'],
+                        $event['entity_type'],
+                        $event['entity_id'],
+                        $event['case_id'],
+                        $event['artifact_id'],
+                        $event['occurred_at'],
+                        $event['source_ip'],
+                        $event['user_agent'],
+                        $event['session_ref'],
+                        $event['request_id'],
+                        $event['result'],
+                        $changeJson,
+                        $event['reason_code'],
+                        $prevHash,
+                        $eventHash,
+                    ]
+                );
+
+                return (int) $db->lastInsertId();
+            });
+        } finally {
+            if ($lockAcquired) {
+                $this->db->fetchOne('SELECT RELEASE_LOCK(?)', [$lockName]);
+            }
+        }
     }
 
     public static function computeEventHash(
