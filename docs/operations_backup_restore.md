@@ -20,3 +20,42 @@
 5. Run `php bin/verify-evidence.php --limit=500` and confirm zero mismatches/missing files.
 6. Run `php bin/verify-audit.php` and confirm `valid: true`.
 7. Record drill date, operator, and verification output.
+
+## Scheduled Automation (Cron Examples)
+```cron
+# Process unified platform jobs (every minute)
+* * * * * cd /path/to/ThreatSuite && php bin/worker.php --limit=20
+
+# Verify quarantined evidence SHA-256 digests (daily at 02:00 UTC)
+0 2 * * * cd /path/to/ThreatSuite && php bin/verify-evidence.php --limit=200
+
+# Verify audit log hash chain (daily at 02:30 UTC)
+30 2 * * * cd /path/to/ThreatSuite && php bin/verify-audit.php
+```
+
+## Systemd Timer Example (Worker)
+```ini
+# /etc/systemd/system/threatsuite-worker.service
+[Unit]
+Description=ThreatSuite Unified Platform Job Worker
+After=network.target mysql.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/path/to/ThreatSuite
+ExecStart=/usr/bin/php /path/to/ThreatSuite/bin/worker.php --limit=20
+User=www-data
+Group=www-data
+```
+```ini
+# /etc/systemd/system/threatsuite-worker.timer
+[Unit]
+Description=Run ThreatSuite worker every minute
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+
+[Install]
+WantedBy=timers.target
+```
