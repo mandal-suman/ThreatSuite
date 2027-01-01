@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ThreatSuite\Modules\EnvelopeX;
 
+use ThreatSuite\Contracts\RelationshipDto;
 use ThreatSuite\Core\Config;
 use ThreatSuite\Core\Exceptions\NotFoundException;
 use ThreatSuite\Core\Exceptions\ValidationException;
@@ -14,6 +15,7 @@ use ThreatSuite\Modules\Cases\CaseService;
 use ThreatSuite\Modules\Correlations\CorrelationService;
 use ThreatSuite\Modules\Evidence\EvidenceRepository;
 use ThreatSuite\Modules\Evidence\EvidenceVaultService;
+use ThreatSuite\Modules\Findings\WorkbenchEmitter;
 use ThreatSuite\Modules\Organization\OrganizationRepository;
 use ThreatSuite\Modules\Rbac\AuthContext;
 use ThreatSuite\Modules\Rbac\RbacService;
@@ -42,7 +44,8 @@ class EmailIngestionService
         private readonly RbacService $rbac,
         private readonly AuditService $audit,
         private readonly Config $config,
-        private readonly ?WebhookService $webhooks = null
+        private readonly ?WebhookService $webhooks = null,
+        private readonly ?WorkbenchEmitter $emitter = null
     ) {
     }
 
@@ -360,6 +363,57 @@ class EmailIngestionService
                 $urlRes['urls'],
                 $attRes['attachments']
             );
+
+            // Emit unified analysis_run, platform_findings, and platform_relationships
+            if ($this->emitter !== null) {
+                $artId = (int) $sub['artifact_id'];
+                $run = $this->emitter->startRun(
+                    $organizationId, (int) $sub['case_id'], $artId, 'envelopex',
+                    EmailParserService::VERSION, null, $ctx?->userId, $ctx !== null ? 'user' : 'system', $request?->requestId()
+                );
+                foreach (array_slice($allFindings, 0, 100) as $ef) {
+                    if (!is_array($ef)) {
+                        continue;
+                    }
+                    $sev = strtolower((string) ($ef['severity'] ?? 'informational'));
+                    $this->emitter->emitSimpleFinding(
+                        $organizationId, (int) $sub['case_id'], $artId, $run['id'],
+                        'envelopex',
+                        ($ef['category'] ?? '') === 'authentication' ? 'parser' : 'heuristic',
+                        (string) ($ef['code'] ?? 'EX-FINDING'),
+                        (string) ($ef['title'] ?? 'Email finding'),
+                        (string) ($ef['explanation'] ?? $ef['technical_result'] ?? 'EnvelopeX finding.'),
+                        in_array($sev, ['informational', 'low', 'medium', 'high', 'critical'], true) ? $sev : 'informational',
+                        isset($ef['confidence']) ? (int) $ef['confidence'] : null,
+                        (string) ($ef['code'] ?? null) ?: null,
+                        EmailParserService::VERSION,
+                        isset($ef['observed_value']) ? (string) $ef['observed_value'] : null,
+                        isset($ef['normalized_value']) ? (string) $ef['normalized_value'] : null,
+                        'header',
+                        (string) ($ef['source_location'] ?? 'message'),
+                        'Email headers such as From and Received can be forged prior to trusted relays.'
+                    );
+                }
+                foreach (array_slice($sightings, 0, 60) as $s) {
+                    $relType = in_array($s->indicatorType, ['md5', 'sha1', 'sha256'], true)
+                        ? RelationshipDto::TYPE_SHARES_HASH
+                        : RelationshipDto::TYPE_EXTRACTED_FROM;
+                    $targetId = $s->indicatorType === 'url' ? hash('sha256', $s->normalizedValue) : $s->normalizedValue;
+                    $this->emitter->link(new RelationshipDto(
+                        $organizationId, (int) $sub['case_id'],
+                        'artifact', (string) ($artifact['artifact_uid'] ?? $artId),
+                        $s->indicatorType, $targetId,
+                        $relType, 'envelopex',
+                        'Extracted from email (' . $s->fieldContext . ')',
+                        $artId
+                    ));
+                }
+                $this->emitter->finishRun(
+                    $run['id'],
+                    $parsed->status === 'failed' ? 'failed' : ($parsed->parseWarnings !== [] ? 'partial' : 'succeeded'),
+                    count($parsed->headers), count($parsed->headers), count($parsed->parseWarnings), $elapsedMs
+                );
+            }
             if ($ctx !== null && $request !== null) {
                 $corrInputs = [];
                 foreach ($sightings as $s) {
